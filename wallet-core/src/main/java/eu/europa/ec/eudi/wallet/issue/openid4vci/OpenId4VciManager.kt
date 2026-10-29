@@ -123,6 +123,7 @@ interface OpenId4VciManager {
      * @param credentialConfigurationIds the list of configuration identifiers to issue the document
      * @param txCode the transaction code to use for pre-authorized issuing
      * @param executor the executor defines the thread on which the callback will be called. If null, the callback will be called on the main thread
+     * @param additionalAuthorizationParameters optional parameters appended to the authorization request
      * @param onIssueEvent the callback to be called when the document is issued
      */
     fun issueDocumentByConfigurationIdentifiers(
@@ -130,6 +131,7 @@ interface OpenId4VciManager {
         credentialConfigurationIds: List<String>,
         txCode: String? = null,
         executor: Executor? = null,
+        additionalAuthorizationParameters: Map<String, String>? = null,
         onIssueEvent: OnIssueEvent,
     )
 
@@ -139,6 +141,7 @@ interface OpenId4VciManager {
      * @param format the document format to issue
      * @param txCode the transaction code to use for pre-authorized issuing
      * @param executor the executor defines the thread on which the callback will be called. If null, the callback will be called on the main thread
+     * @param additionalAuthorizationParameters optional parameters appended to the authorization request
      * @param onIssueEvent the callback to be called when the document is issued
      */
     fun issueDocumentByFormat(
@@ -146,6 +149,7 @@ interface OpenId4VciManager {
         format: DocumentFormat,
         txCode: String? = null,
         executor: Executor? = null,
+        additionalAuthorizationParameters: Map<String, String>? = null,
         onIssueEvent: OnIssueEvent,
     )
 
@@ -172,6 +176,7 @@ interface OpenId4VciManager {
      * @param offer the offer to issue
      * @param txCode the transaction code to use for pre-authorized issuing
      * @param executor the executor defines the thread on which the callback will be called. If null, the callback will be called on the main thread
+     * @param additionalAuthorizationParameters optional parameters appended to the authorization request
      * @param onIssueEvent the callback to be called when the document is issued. This callback may be called multiple times, each for every document in the offer
      *
      * @see[IssueEvent] on how to handle the result
@@ -180,6 +185,7 @@ interface OpenId4VciManager {
         offer: Offer,
         txCode: String? = null,
         executor: Executor? = null,
+        additionalAuthorizationParameters: Map<String, String>? = null,
         onIssueEvent: OnIssueEvent,
     )
 
@@ -188,6 +194,7 @@ interface OpenId4VciManager {
      * @param offerUri the offer URI
      * @param txCode the transaction code to use for pre-authorized issuing
      * @param executor the executor defines the thread on which the callback will be called. If null, the callback will be called on the main thread
+     * @param additionalAuthorizationParameters optional parameters appended to the authorization request
      * @param onIssueEvent the callback to be called when the document is issued. This callback may be called multiple times, each for every document in the offer
      * @see[IssueEvent] on how to handle the result
      */
@@ -195,6 +202,7 @@ interface OpenId4VciManager {
         offerUri: String,
         txCode: String? = null,
         executor: Executor? = null,
+        additionalAuthorizationParameters: Map<String, String>? = null,
         onIssueEvent: OnIssueEvent,
     )
 

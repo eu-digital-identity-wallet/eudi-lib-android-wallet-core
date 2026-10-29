@@ -72,9 +72,10 @@ class CredentialIssuanceLogger(
         credentialConfigurationIds: List<String>,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
     ) = delegate.issueDocumentByConfigurationIdentifiers(
-        issuerUrl, credentialConfigurationIds, txCode, executor,
+        issuerUrl, credentialConfigurationIds, txCode, executor, additionalAuthorizationParameters,
         wrapIssue(onIssueEvent, seed = IssuanceSeed(requested = credentialConfigurationIds.size))
     )
 
@@ -83,8 +84,12 @@ class CredentialIssuanceLogger(
         format: DocumentFormat,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
-    ) = delegate.issueDocumentByFormat(issuerUrl, format, txCode, executor, wrapIssue(onIssueEvent))
+    ) = delegate.issueDocumentByFormat(
+        issuerUrl, format, txCode, executor, additionalAuthorizationParameters,
+        wrapIssue(onIssueEvent)
+    )
 
     override fun issueDocumentByConfigurationIdentifier(
         issuerUrl: String,
@@ -113,10 +118,11 @@ class CredentialIssuanceLogger(
         offer: Offer,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
     ) = delegate.issueDocumentByOffer(
         // A credential offer comes from the issuer, so it is not user-triggered (TS10 §3.5).
-        offer, txCode, executor,
+        offer, txCode, executor, additionalAuthorizationParameters,
         wrapIssue(onIssueEvent, seed = offer.seedOrEmpty(), userTriggered = false)
     )
 
@@ -124,10 +130,11 @@ class CredentialIssuanceLogger(
         offerUri: String,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
     ) = delegate.issueDocumentByOfferUri(
         // A credential offer (from a URI) comes from the issuer, so it is not user-triggered.
-        offerUri, txCode, executor, wrapIssue(onIssueEvent, userTriggered = false)
+        offerUri, txCode, executor, additionalAuthorizationParameters, wrapIssue(onIssueEvent, userTriggered = false)
     )
 
     override fun reissueDocument(
