@@ -57,7 +57,8 @@ internal class IssuerAuthorization(
                         ?: prepareAuthorizationCodeRequest
                     preparedRequest.authorizeWithAuthorizationCode(
                         AuthorizationCode(authResponse.authorizationCode),
-                        authResponse.serverState
+                        authResponse.serverState,
+                        issuer = authResponse.issuer,
                     )
                 }
             }.getOrThrow()
