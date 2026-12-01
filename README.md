@@ -206,10 +206,10 @@ Use this checklist before releasing a wallet that uses the library.
 | Area | Required outcome |
 |---|---|
 | Trusted lists | `configureEtsiTrust` uses the production lists of trusted entities (LoTE) for each check: the PID and attestation provider lists for issuer trust, `wrpacProviders` for reader authentication and signed issuer metadata, `wrprcProviders` for registration certificates. The list signers are trusted with `loteSignerTrustAnchors()` or `jwtSignatureVerifier()`; `relaxCertificateProfiles()` and `pkixRevocationPolicy(PkixRevocationPolicy.Disabled)` (or the deprecated `relaxPkixRevocation()`) are not used. See [Centralized Trust Configuration](#centralized-trust-configuration-configureetsitrust). |
-| Issuer trust | Every credential type that the wallet accepts is classified (with `ENFORCE`, types that are not classified are rejected), and issuance managers are created with `wallet.createOpenId4VciManager()`. The signed issuer metadata policy is `RequireSigned` (the default); with `preferSignedMetadata()` or `ignoreSignedMetadata()`, the issuer's registration certificate is not validated. See [Issuer Trust Verification](#issuer-trust-verification), [Creating an OpenId4VciManager](#creating-an-openid4vcimanager) and [Signed Issuer Metadata Verification](#signed-issuer-metadata-verification). |
+| Issuer trust | Every credential type that the wallet accepts is classified (with `ENFORCE`, types that are not classified are rejected), and issuance managers are created with `wallet.createOpenId4VciManager()`. The signed issuer metadata policy is `RequireSigned` (the default), and none of the settings in the table under [Issuer Trust Verification](#issuer-trust-verification) is used: with them, the wallet instance attestation and key attestations can be sent to an issuer without first verifying it or validating its registration certificate. See [Issuer Trust Verification](#issuer-trust-verification), [Creating an OpenId4VciManager](#creating-an-openid4vcimanager) and [Signed Issuer Metadata Verification](#signed-issuer-metadata-verification). |
 | DPoP | `DPopConfig.Disabled` is not used, and the authorization servers that the wallet uses support DPoP. DPoP is used only when the authorization server advertises it; otherwise the access token is issued without DPoP. See [DPoP Support](#dpop-support). |
 | Revocation status | `resolveStatus` is called wherever the status of a document is needed; the wallet does not check revocation on its own. The signature of a status list token is always verified; whether its signer is trusted is checked only when `configureDocumentStatusResolver { }` (the block form) is used, with `configureEtsiTrust` or with a trust source in `configureTrust`. See [Resolving document status](#resolving-document-status) and [Revocation Status Trust Verification](#revocation-status-trust-verification). |
-| Registration certificates | Trust for registration certificates comes from `configureEtsiTrust`, or from `configureWrpRegistrationTrust` and `configureIssuerRegistrationTrust`; without it, building the wallet fails while the registration policies are `Enabled` (the default). The result (`wrpRegistration`, `issuerRegistration`) is shown to the user, who is asked for approval when `requiresExplicitApproval` is true. The result does not block the interaction, with one exception: when the issuer's registration certificate is validated, issuance stops if the signed issuer metadata carries no registration certificate or more than one. See [REGISTRATION_CERTIFICATE.md](REGISTRATION_CERTIFICATE.md). |
+| Registration certificates | Trust for registration certificates comes from `configureEtsiTrust`, or from `configureWrpRegistrationTrust` and `configureIssuerRegistrationTrust`; without it, building the wallet fails while the registration policies are `Enabled` (the default). The result (`wrpRegistration`, `issuerRegistration`) is shown to the user, who is asked for approval when `requiresExplicitApproval` is true. The result does not block the interaction, with one exception: when the issuer's registration certificate is validated, issuance stops if the signed issuer metadata does not carry exactly one registration certificate, if the certificate fails validation, or if the offered attestations are outside its registered scope. See [REGISTRATION_CERTIFICATE.md](REGISTRATION_CERTIFICATE.md). |
 | Document keys | Building the wallet fails with `KeyProtectionUnsupportedException` on a device without a screen lock while user authentication is `Required` (the default), and the app handles it. A policy other than `Required` is chosen deliberately; the protections that apply are in `wallet.keyProtectionState`. See [Document Key Protection](#document-key-protection). |
 | Dependencies | `etsi-119602-consultation` is declared in the app when `configureEtsiTrust` is used (wallet-core does not add it), and `registry-provider-play-services` when the Digital Credential API is enabled. See [Dependencies](#dependencies). |
 
@@ -1070,7 +1070,9 @@ configureIssuerTrust {
 
 A credential is then checked only for its integrity (issuer signature, binding to the device key,
 for mdoc the digests and `docType`, and for SD-JWT VC the `vct`); the issuer's certificate chain is
-not verified, only unsigned issuer metadata is used, and `issuerTrustResult` is `null`.
+not verified, only unsigned issuer metadata is used, and `issuerTrustResult` is `null`. The wallet
+instance attestation and key attestations can be sent to a credential issuer that has not been
+verified (see the table below).
 
 Configure issuer trust verification via the `configureIssuerTrust` DSL on `EudiWalletConfig`.
 When `configureEtsiTrust` is also used, `trustSource()` and `classifications()` are inherited
@@ -1118,17 +1120,30 @@ Without `configureEtsiTrust`, a wallet that requires signed issuer metadata (the
 `configureIssuerRegistrationPolicy(IssuerRegistrationPolicy.Disabled)`; otherwise building the wallet
 fails. See [REGISTRATION_CERTIFICATE.md](REGISTRATION_CERTIFICATE.md#trust-for-registration-certificates).
 
+> **Important:** The following settings are not recommended for production, because they let the
+> wallet send the wallet instance attestation and key attestations to a credential issuer without
+> first verifying the issuer or validating its registration certificate.
+>
+> | Setting | Not checked before the attestations are sent |
+> |---|---|
+> | `doNotVerify()`, `ignoreSignedMetadata()` | The issuer's access certificate, which signs the issuer metadata, and its registration certificate |
+> | `preferSignedMetadata()` | The issuer's registration certificate, and the access certificate when the issuer returns unsigned metadata |
+> | `configureIssuerRegistrationPolicy(IssuerRegistrationPolicy.Disabled)` | The issuer's registration certificate |
+
 ##### Trust Policies
 
 A `TrustPolicy` determines the action taken when an issuer is not trusted:
 
-| Action    | Behaviour                                                                   |
-|-----------|-----------------------------------------------------------------------------|
-| `ENFORCE` | Reject the credential -- delete it and emit `IssueEvent.DocumentFailed`.    |
-| `INFORM`  | Store the credential regardless and attach the result to `DocumentIssued`.  |
+| Action    | Behaviour                                                                                            |
+|-----------|------------------------------------------------------------------------------------------------------|
+| `ENFORCE` | Reject the credential -- delete it and emit `IssueEvent.DocumentFailed`.                             |
+| `INFORM`  | Store the credential even when its issuer is not trusted, and attach the result to `DocumentIssued`. |
 
 A credential whose issuer signature does not verify with its certificate is rejected under both
 policies.
+
+The trust policy applies to the issued credential; it does not affect the checks made before the
+wallet instance attestation and key attestations are sent.
 
 Under `INFORM`, a re-issued credential replaces the document whatever the trust result. To keep the
 document when the issuer is not trusted, use `ENFORCE` for that type (see
@@ -1222,7 +1237,10 @@ automatically creates the trust adapter using
 The metadata policy applies to issuance from a credential offer, to wallet-initiated issuance and
 to re-issuance. Validation of the credential issuer's registration certificate requires
 `RequireSigned`, because the certificate is carried in the signed metadata; with `PreferSigned` or
-`IgnoreSigned` it is skipped.
+`IgnoreSigned` it is skipped. In both cases the wallet instance attestation and key attestations can
+be sent to an issuer whose registration certificate has not been validated; with `IgnoreSigned`, and
+with `PreferSigned` when the issuer returns unsigned metadata, the certificate that signs the metadata
+is not verified either.
 
 To override the default metadata policy:
 
