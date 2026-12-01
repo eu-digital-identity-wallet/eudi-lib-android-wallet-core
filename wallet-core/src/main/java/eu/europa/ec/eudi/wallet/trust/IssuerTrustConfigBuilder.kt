@@ -69,6 +69,9 @@ class IssuerTrustConfigBuilder {
      * to the device key and, for mdoc, the digests and `docType`); the issuer's certificate
      * chain is not verified and signed issuer metadata is not used. The other settings of this
      * builder are ignored.
+     *
+     * Not recommended for production: the wallet instance attestation and key attestations can then
+     * be sent to a credential issuer that has not been verified.
      */
     fun doNotVerify() {
         this.verify = false
@@ -154,6 +157,11 @@ class IssuerTrustConfigBuilder {
      * will fall back to unsigned metadata if signed metadata is not available.
      * Use this to relax the default [requireSignedMetadata] behaviour.
      *
+     * Not recommended for production: the issuer's registration certificate is not validated, even
+     * when the issuer returns signed metadata, and the wallet instance attestation and key
+     * attestations can be sent to a credential issuer that returns unsigned metadata, without
+     * verifying it.
+     *
      * Requires an [IsChainTrustedForEUDIW] trust source (set via [trustSource]).
      */
     fun preferSignedMetadata() {
@@ -165,6 +173,9 @@ class IssuerTrustConfigBuilder {
      *
      * When set, the wallet will ignore signed metadata and use only unsigned metadata.
      * Use this to explicitly opt out of the default [requireSignedMetadata] behaviour.
+     *
+     * Not recommended for production: the wallet instance attestation and key attestations can then
+     * be sent to a credential issuer that has not been verified.
      */
     fun ignoreSignedMetadata() {
         this.metadataPolicyMode = MetadataPolicyMode.IGNORE

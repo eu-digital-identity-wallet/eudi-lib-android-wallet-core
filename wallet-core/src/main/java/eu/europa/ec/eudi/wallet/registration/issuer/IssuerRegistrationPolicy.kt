@@ -31,6 +31,11 @@ enum class IssuerRegistrationPolicy {
      */
     Enabled,
 
-    /** The issuer registration certificate is neither validated nor surfaced. */
+    /**
+     * The issuer registration certificate is neither validated nor surfaced.
+     *
+     * Not recommended for production: the wallet instance attestation and key attestations can then
+     * be sent to a credential issuer whose registration certificate has not been validated.
+     */
     Disabled
 }

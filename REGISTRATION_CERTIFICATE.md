@@ -423,7 +423,10 @@ itself: OpenID4VCI defines no equivalent metadata parameter, and no generic exte
 It is added to the issuer metadata entirely by ETSI TS 119 472-3.
 
 **Signed metadata is required.** The certificate is validated only when the wallet requires signed
-issuer metadata (`configureIssuerTrust { requireSignedMetadata() }`); otherwise it is skipped.
+issuer metadata (`configureIssuerTrust { requireSignedMetadata() }`); otherwise it is skipped, and
+the wallet instance attestation and key attestations can be sent to a credential issuer whose
+registration certificate has not been validated (see
+[Issuer Trust Verification](README.md#issuer-trust-verification)).
 
 **When the issuance stops.** With the policy `Enabled` and signed metadata required, the OpenID4VCI
 library stops the issuance, with `IssueEvent.Failure`, when the issuer metadata does not carry exactly
@@ -454,7 +457,9 @@ val config = EudiWalletConfig()
 - `IssuerRegistrationPolicy.Enabled` (default) — the certificate is validated and its outcome is
   surfaced to the user, including the absence of a certificate; the issuance stops when the
   certificate fails validation or the offered attestations are outside its registered scope.
-- `IssuerRegistrationPolicy.Disabled` — the certificate is neither validated nor surfaced.
+- `IssuerRegistrationPolicy.Disabled` — the certificate is neither validated nor surfaced. Not
+  recommended for production: the wallet instance attestation and key attestations can then be sent
+  to a credential issuer whose registration certificate has not been validated.
 
 ### Trust anchors
 
