@@ -18,7 +18,7 @@ dependencies {
 
     implementation(libs.appcompat)
     implementation(libs.nimbus.oauth2.oidc.sdk)
-    implementation(libs.eudi.lib.jvm.siop.openid4vp.kt) {
+    implementation(libs.eudi.lib.jvm.openid4vp.kt) {
         exclude(group = "org.bouncycastle")
     }
     // SD-JWT VC library
