@@ -21,6 +21,8 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.engagement.NfcEngagementService
+import eu.europa.ec.eudi.iso18013.transfer.response.Request
+import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.Response
 import eu.europa.ec.eudi.wallet.EudiWallet
 import eu.europa.ec.eudi.wallet.presentation.SessionTerminationFlag.Companion.SEND_SESSION_TERMINATION_MESSAGE
@@ -122,6 +124,26 @@ interface PresentationManager : TransferEvent.Listenable {
      * @param response the response
      */
     fun sendResponse(response: Response)
+
+    /**
+     * Processes [request] again against the documents the wallet holds now, for example after
+     * re-issuing a credential the first processing found expired or used up. The request must be
+     * the one of the presentation in progress, as delivered with
+     * [eu.europa.ec.eudi.iso18013.transfer.TransferEvent.RequestReceived].
+     *
+     * Supported for OpenID4VP requests and ISO 18013-5 device requests. DC API requests are not
+     * supported: they carry the document ids the OS credential picker selected, and re-issuance
+     * replaces a document under a new id, so processing them again would match a stale selection.
+     *
+     * Safe to call from the main thread: the processing runs on [kotlinx.coroutines.Dispatchers.IO].
+     *
+     * @return the new processing result, or a failure with [UnsupportedOperationException] when the
+     *   request type is not supported
+     */
+    suspend fun reprocessRequest(request: Request): RequestProcessor.ProcessedRequest =
+        RequestProcessor.ProcessedRequest.Failure(
+            UnsupportedOperationException("Reprocessing is not supported")
+        )
 
     /**
      * Enable the NFC device engagement for the wallet. This method should be called in the activity's
