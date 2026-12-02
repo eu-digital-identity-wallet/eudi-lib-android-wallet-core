@@ -878,7 +878,7 @@ version in `gradle/libs.versions.toml`):
 dependencies {
     implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:0.33.0"
     // Required explicitly — Uri type is not transitive from wallet-core
-    implementation "eu.europa.ec.eudi:etsi-119602-consultation:0.5.0-alpha.1"
+    implementation "eu.europa.ec.eudi:etsi-119602-consultation:0.5.1-alpha.1"
 }
 ```
 
