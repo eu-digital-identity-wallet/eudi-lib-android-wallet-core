@@ -15,11 +15,14 @@
  */
 package eu.europa.ec.eudi.wallet.trust
 
+import eu.europa.ec.eudi.etsi119602.datamodel.ListOfTrustedEntitiesClaims
 import eu.europa.ec.eudi.etsi119602.datamodel.Uri
 import eu.europa.ec.eudi.etsi119602.consultation.LoadLoTEAndPointers
+import eu.europa.ec.eudi.etsi119602.consultation.ParseJwt
 import eu.europa.ec.eudi.etsi119602.consultation.VerifyJwtSignature
 import eu.europa.ec.eudi.etsi1196x2.consultation.AttestationClassifications
 import eu.europa.ec.eudi.etsi1196x2.consultation.SupportedLists
+import kotlinx.serialization.json.JsonObject
 import java.security.cert.X509Certificate
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -43,6 +46,8 @@ import kotlin.time.Duration.Companion.minutes
  *   when null, the core uses its built-in [LoteJwtVerifier]
  * @property loteConstraints controls whether additional LoTE pointers are followed
  * @property loteSignerTrustAnchors the trust anchors of the LoTE signers, used by the built-in [LoteJwtVerifier]
+ * @property customLoteJwtParser optional custom parser for LoTE JWTs, used after the signature is verified;
+ *   when null, the ETSI library's default parser is used
  */
 data class EtsiTrustConfig(
     val loteLocations: SupportedLists<Uri>,
@@ -53,7 +58,8 @@ data class EtsiTrustConfig(
     val pkixRevocationPolicy: PkixRevocationPolicy = PkixRevocationPolicy.CRLPriority,
     val customJwtSignatureVerifier: VerifyJwtSignature? = null,
     val loteConstraints: LoadLoTEAndPointers.Constraints = LoadLoTEAndPointers.Constraints.DoNotLoadOtherPointers,
-    val loteSignerTrustAnchors: List<X509Certificate> = emptyList()
+    val loteSignerTrustAnchors: List<X509Certificate> = emptyList(),
+    val customLoteJwtParser: ParseJwt<JsonObject, ListOfTrustedEntitiesClaims>? = null,
 ) {
     companion object {
         val DEFAULT_FILE_CACHE_EXPIRATION: Duration = 24.hours
@@ -100,6 +106,7 @@ class EtsiTrustConfigBuilder {
     private var loteConstraints: LoadLoTEAndPointers.Constraints =
         LoadLoTEAndPointers.Constraints.DoNotLoadOtherPointers
     private var loteSignerTrustAnchors: List<X509Certificate> = emptyList()
+    private var customLoteJwtParser: ParseJwt<JsonObject, ListOfTrustedEntitiesClaims>? = null
 
     /**
      * Sets the LoTE download locations.
@@ -229,6 +236,20 @@ class EtsiTrustConfigBuilder {
     }
 
     /**
+     * Sets a custom parser for LoTE JWTs.
+     *
+     * The parser runs after the LoTE signature has been verified. When not set, the ETSI
+     * library's default parser is used, which rejects the whole LoTE if any value in it is
+     * invalid. A custom parser can, for example, skip a malformed trusted entity and keep
+     * the others.
+     *
+     * @param parser the custom LoTE JWT parser
+     */
+    fun loteJwtParser(parser: ParseJwt<JsonObject, ListOfTrustedEntitiesClaims>) {
+        this.customLoteJwtParser = parser
+    }
+
+    /**
      * Builds the [EtsiTrustConfig] from the current builder state.
      *
      * @return a validated [EtsiTrustConfig]
@@ -254,7 +275,8 @@ class EtsiTrustConfigBuilder {
             pkixRevocationPolicy = pkixRevocationPolicy,
             customJwtSignatureVerifier = customJwtSignatureVerifier,
             loteConstraints = loteConstraints,
-            loteSignerTrustAnchors = loteSignerTrustAnchors
+            loteSignerTrustAnchors = loteSignerTrustAnchors,
+            customLoteJwtParser = customLoteJwtParser,
         )
     }
 }
