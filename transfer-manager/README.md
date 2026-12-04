@@ -8,8 +8,7 @@ the [EUDI Wallet Reference Implementation project description](https://github.co
 This library provides a set of classes to manage the transfer of documents in an EUDI ISO 18013-5
 Android Wallet.
 
-It defines the interfaces for TransferManager and Transfer classes and provides a standard
-implementation of the TransferManager.
+It defines the `TransferManager` interface and provides a standard implementation of it.
 
 Currently, the library supports the following devices engagement methods:
 
@@ -60,7 +59,7 @@ file.
 
 ```groovy
 dependencies {
-    implementation "eu.europa.ec.eudi:eudi-lib-android-iso18013-data-transfer:0.14.0"
+    implementation "eu.europa.ec.eudi:eudi-lib-android-iso18013-data-transfer:1.0.0-SNAPSHOT"
 }
 ```
 
@@ -101,8 +100,7 @@ val transferManager = TransferManager.getDefault(
             clearBleCache = true,
         )
     ),
-    readerTrustStore = readerTrustStore,
-    readerAuthPolicy = ReaderAuthPolicy.EnforceIfPresent, // default
+    readerAuthPolicy = ReaderAuthPolicy.EnforceIfPresent(readerTrustStore),
 )
 ``` 
 
@@ -137,7 +135,8 @@ The available events are:
 
 The following example demonstrates how to attach a `TransferEvent.Listener` to the
 `TransferManager`.
-It also demonstrates how to handle the different events.
+It also demonstrates how to handle the different events. `generateResponse` is a suspend function,
+so the example calls it from a coroutine (`scope`, e.g. `lifecycleScope`).
 
 ```kotlin
 transferManager.addTransferEventListener { event ->
@@ -157,27 +156,29 @@ transferManager.addTransferEventListener { event ->
             // Informational event that the transfer has been connected
         }
 
-        is TransferEvent.RequestReceived -> try {
-            // Assuming DeviceRequest is the request type (ISO 18013-5).
-            val processedRequest = event.processedRequest.getOrThrow() as ProcessedDeviceRequest
+        is TransferEvent.RequestReceived -> scope.launch {
+            try {
+                // Assuming DeviceRequest is the request type (ISO 18013-5).
+                val processedRequest = event.processedRequest.getOrThrow() as ProcessedDeviceRequest
 
-            // Verifier identity & trust verdict — single source of truth.
-            val verifierName = processedRequest.trustMetadata?.displayName
-            val verifierIsTrusted = processedRequest.trustMetadata != null
+                // Verifier identity & trust verdict — single source of truth.
+                val verifierName = processedRequest.trustMetadata?.displayName
+                val verifierIsTrusted = processedRequest.trustMetadata != null
 
-            // Take the ready-to-use selection — it already gathers every match the
-            // wallet holds for the request. For selective (per-claim) disclosure, see
-            // the "Building the disclosure selection" section.
-            val selection = processedRequest.presentmentSelections.single()
+                // Take the ready-to-use selection — it already gathers every match the
+                // wallet holds for the request. For selective (per-claim) disclosure, see
+                // the "Building the disclosure selection" section.
+                val selection = processedRequest.presentmentSelections.single()
 
-            // Generate and send the response.
-            val response = processedRequest.generateResponse(selection, emptyMap())
-                .getOrThrow() as DeviceResponse
-            transferManager.sendResponse(response)
+                // Generate and send the response.
+                val response = processedRequest.generateResponse(selection, emptyMap())
+                    .getOrThrow() as DeviceResponse
+                transferManager.sendResponse(response)
 
-        } catch (e: Throwable) {
-            // An error occurred
-            // handle the error
+            } catch (e: Throwable) {
+                // An error occurred
+                // handle the error
+            }
         }
 
         TransferEvent.ResponseSent -> {
@@ -307,7 +308,7 @@ is in the foreground.
 When a request is received, the `TransferManager` triggers `TransferEvent.RequestReceived`.
 The event carries the processed request and the original raw request bytes.
 
-A successful `ProcessedDeviceRequest` exposes four pieces of state that drive consent and
+A successful `ProcessedDeviceRequest` exposes five pieces of state that drive consent and
 response generation:
 
 - **`presentmentData: CredentialQueryResult`** — a tree of candidate credentials that
@@ -318,14 +319,16 @@ response generation:
   combination. Currently, for ISO 18013-5 the list has a single entry that contains
   every match the wallet holds for the request; the consent UI typically lets the user
   select which credentials to share before the selection is passed to `generateResponse`.
-- **`requester: Requester`** — who is asking (X.509 certificate chain, optional `appId` and
-  web `origin`).
+- **`requester: Requester`** — who is asking (`requesterIdentities`, each with the X.509
+  certificate chain of a reader signer).
 - **`trustMetadata: TrustMetadata?`** — `null` when the requester isn't trust-verified;
-  otherwise carries display info (e.g. `displayName`, icon) for the UI.
+  otherwise carries `displayName` (the common name of the trusted reader certificate) for the UI.
   `trustMetadata != null` means that the requester is trusted.
+- **`wrpRegistration: WrpRegistrationInfo?`** — the relying party registration information
+  resolved for the request; `null` when no `WrpRegistrationValidator` is configured.
 
 The response is produced via
-`ProcessedDeviceRequest.generateResponse(selection, keyUnlockData, signatureAlgorithm?)`:
+`ProcessedDeviceRequest.generateResponse(selection, keyUnlockData)`:
 
 - `selection: CredentialSelection` — the user's confirmed picks. Each entry is
   a `CredentialPresentmentSetOptionMemberMatch` whose `claims` map carries the (filtered)
@@ -347,7 +350,8 @@ val processedRequest = event.processedRequest.getOrThrow() as ProcessedDeviceReq
 // Verifier identity & trust
 val verifierName = processedRequest.trustMetadata?.displayName     // null if not trusted
 val verifierIsTrusted = processedRequest.trustMetadata != null
-val requesterCertChain = processedRequest.requester.certChain      // null if no reader auth
+val requesterCertChains = processedRequest.requester.requesterIdentities
+    .map { it.certChain }                                          // empty if no reader auth
 
 // Get every match the wallet has for the request. For ISO 18013-5 the list contains
 // a single option that already gathers them all.
@@ -394,8 +398,13 @@ If the credential's signing key requires unlocking (e.g. PIN-protected), provide
 
 ```kotlin
 val match = matches.first()
+val credential = match.credential as SecureAreaBoundCredential
 val keyUnlockData: Map<String, KeyUnlockData> = mapOf(
-    match.credential.identifier to SoftwareKeyUnlockData(passphrase = "1234")
+    credential.identifier to SoftwareKeyUnlockData(
+        secureArea = credential.secureArea as SoftwareSecureArea,
+        alias = credential.alias,
+        passphrase = "1234"
+    )
 )
 val selection = CredentialSelection(matches = listOf(match))
 
@@ -432,29 +441,36 @@ if you prefer the standard fold/onSuccess plumbing.
 ```kotlin
 transferManager.addTransferEventListener { event ->
     when (event) {
-        is TransferEvent.RequestReceived -> try {
-            // DeviceRequest assumed is received
-            val processedRequest = event.processedRequest.getOrThrow() as ProcessedDeviceRequest
+        is TransferEvent.RequestReceived -> scope.launch {
+            try {
+                // DeviceRequest assumed is received
+                val processedRequest = event.processedRequest.getOrThrow() as ProcessedDeviceRequest
 
-            // Display verifier info to the user before consent.
-            val verifierName = processedRequest.trustMetadata?.displayName
+                // Display verifier info to the user before consent.
+                val verifierName = processedRequest.trustMetadata?.displayName
 
-            // Get every match the wallet has and surface them to the consent UI.
-            val matches = processedRequest.presentmentSelections.single().matches
+                // Get every match the wallet has and surface them to the consent UI.
+                val matches = processedRequest.presentmentSelections.single().matches
 
-            // After the user confirms (here: a single match, locked key, software unlock).
-            val match = matches.first()
-            val selection = CredentialSelection(matches = listOf(match))
-            val keyUnlockData = mapOf(
-                match.credential.identifier to SoftwareKeyUnlockData("passphrase_from_ui")
-            )
+                // After the user confirms (here: a single match, locked key, software unlock).
+                val match = matches.first()
+                val selection = CredentialSelection(matches = listOf(match))
+                val credential = match.credential as SecureAreaBoundCredential
+                val keyUnlockData = mapOf(
+                    credential.identifier to SoftwareKeyUnlockData(
+                        secureArea = credential.secureArea as SoftwareSecureArea,
+                        alias = credential.alias,
+                        passphrase = "passphrase_from_ui"
+                    )
+                )
 
-            val response = processedRequest.generateResponse(selection, keyUnlockData)
-                .getOrThrow() as DeviceResponse
-            transferManager.sendResponse(response)
+                val response = processedRequest.generateResponse(selection, keyUnlockData)
+                    .getOrThrow() as DeviceResponse
+                transferManager.sendResponse(response)
 
-        } catch (e: Throwable) {
-            // Handle the error — see "Error handling" above for the common types.
+            } catch (e: Throwable) {
+                // Handle the error — see "Error handling" above for the common types.
+            }
         }
 
         else -> {
@@ -499,12 +515,12 @@ val readerTrustStore = ReaderTrustStore.getDefault(
     )
 )
 
-// Assign the trust store to the TransferManager
+// Pass the trust store in the reader authentication policy
 transferManager = TransferManager.getDefault(
     context = context,
     documentManager = documentManager,
     retrievalMethods = retrievalMethods,
-    readerTrustStore = readerTrustStore
+    readerAuthPolicy = ReaderAuthPolicy.EnforceIfPresent(readerTrustStore)
 )
 ```
 
@@ -527,7 +543,8 @@ val readerTrustStore = ReaderTrustStore.getDefault(
 #### Reader Authentication Enforcement Policy
 
 The `ReaderAuthPolicy` controls how reader-authentication results gate response generation in
-`ProcessedDeviceRequest.generateResponse()`. The verdict is **all-or-nothing per request**: when a
+`ProcessedDeviceRequest.generateResponse()`. The enforcing policies carry the `ReaderTrustStore`
+used to validate the reader certificate chains. The verdict is **all-or-nothing per request**: when a
 policy is violated, the response is an empty `DeviceResponse` with status `STATUS_GENERAL_ERROR`
 and no signed documents.
 
@@ -555,17 +572,16 @@ Three policies are available:
 | Policy | Behavior |
 |---|---|
 | `ReaderAuthPolicy.DoNotEnforce()` | The response is always produced regardless of reader-auth state. An optional `ReaderTrustStore` can be provided for trust evaluation without gating disclosure. |
-| `ReaderAuthPolicy.EnforceIfPresent` | **(Default)** When reader authentication is present but not trusted, an empty `STATUS_GENERAL_ERROR` response is returned. Requests without any reader auth, or with only some `DocRequest`s signed by trusted readers, are allowed through with `trustMetadata == null`. |
-| `ReaderAuthPolicy.AlwaysRequire` | The request must be trust-verified (`trustMetadata != null`); otherwise an empty `STATUS_GENERAL_ERROR` response is returned. |
+| `ReaderAuthPolicy.EnforceIfPresent(readerTrustStore)` | When reader authentication is present but not trusted, an empty `STATUS_GENERAL_ERROR` response is returned. Requests without any reader auth, or with only some `DocRequest`s signed by trusted readers, are allowed through with `trustMetadata == null`. |
+| `ReaderAuthPolicy.AlwaysRequire(readerTrustStore)` | The request must be trust-verified (`trustMetadata != null`); otherwise an empty `STATUS_GENERAL_ERROR` response is returned. |
 
-The policy is configured when creating the `TransferManager`:
+The policy is required when creating the `TransferManager`:
 
 ```kotlin
 val transferManager = TransferManager.getDefault(
     context = context,
     documentManager = documentManager,
-    readerTrustStore = readerTrustStore,
-    readerAuthPolicy = ReaderAuthPolicy.AlwaysRequire, // strictest mode
+    readerAuthPolicy = ReaderAuthPolicy.AlwaysRequire(readerTrustStore), // strictest mode
 )
 ```
 
@@ -574,8 +590,7 @@ Or using the builder:
 ```kotlin
 val transferManager = TransferManagerImpl.Builder(context)
     .documentManager(documentManager)
-    .readerTrustStore(readerTrustStore)
-    .readerAuthPolicy(ReaderAuthPolicy.AlwaysRequire)
+    .readerAuthPolicy(ReaderAuthPolicy.AlwaysRequire(readerTrustStore))
     .build()
 ```
 
@@ -601,7 +616,7 @@ class CustomReaderTrustStore(
 
 // Use your custom implementation
 val customTrustStore = CustomReaderTrustStore(trustedCertificates)
-transferManager.readerTrustStore = customTrustStore
+val readerAuthPolicy = ReaderAuthPolicy.EnforceIfPresent(customTrustStore) // pass it to TransferManager.getDefault(...)
 ```
 
 You can also implement custom profile validations by implementing the `ProfileValidation` interface and providing it to the `ReaderTrustStoreImpl`:
@@ -625,11 +640,11 @@ val readerTrustStore = ReaderTrustStoreImpl(
 Reader-authentication state is exposed on `ProcessedDeviceRequest` through two complementary
 properties:
 
-- **`requester: Requester`** — identifies who is asking. `requester.certChain` is the X.509
-  chain the verifier presented (or `null` if no reader auth was attempted); `requester.appId`
-  and `requester.origin` are populated for app-bound and web flows respectively.
+- **`requester: Requester`** — identifies who is asking. `requester.requesterIdentities` contains
+  the reader identities, each with the X.509 chain the verifier presented (empty if no reader auth
+  was provided); `requester.appId` and `requester.origin` are not set for ISO 18013-5 requests.
 - **`trustMetadata: TrustMetadata?`** — present (non-null) when the request is fully trust-verified.
-  Carries displayName, icon, and privacy-policy URL for the consent UI.
+  Carries `displayName` (the common name of the trusted reader certificate) for the consent UI.
 
 ```kotlin
 is TransferEvent.RequestReceived -> {
@@ -640,12 +655,13 @@ is TransferEvent.RequestReceived -> {
 
     when {
         trustMetadata != null -> {
-            // Trusted reader — display name, icon, privacy policy, etc.
+            // Trusted reader — display name
             val verifierName = trustMetadata.displayName
             // Proceed with the trusted reader
         }
-        requester.certChain != null -> {
-            // Reader auth was provided but did not validate (untrusted CA or bad signature).
+        requester.requesterIdentities.isNotEmpty() -> {
+            // Reader auth was provided but the request is not trust-verified
+            // (untrusted signer, or not every DocRequest signed).
             // Handle as untrusted — typically warn the user before disclosing.
         }
         else -> {
@@ -667,6 +683,7 @@ To enable ZKP support, provide a `ZkSystemRepository` and optionally configure t
 val transferManager = TransferManager.getDefault(
     context = context,
     documentManager = documentManager,
+    readerAuthPolicy = ReaderAuthPolicy.EnforceIfPresent(readerTrustStore),
     zkSystemRepository = zkSystemRepository,
     zkResponsePolicy = ZkResponsePolicy.Strict,
 )
@@ -676,10 +693,10 @@ The `ZkResponsePolicy` determines behavior when ZK proof generation fails:
 
 | Policy | Behavior |
 |--------|----------|
-| `ZkResponsePolicy.Strict` | Aborts disclosure for the document (default). |
+| `ZkResponsePolicy.Strict` | Response generation fails with `ResponseResult.Failure` (default). |
 | `ZkResponsePolicy.FallbackToFullDisclosure` | Falls back to sending the full document. |
 
-Integrators using `EudiWalletConfig` can set the policy via `configureZkResponsePolicy()`.
+Integrators using `EudiWalletConfig` can set the policy via `configureZkp(zkSystemRepository, zkResponsePolicy)`.
 
 When a ZK proof is successfully generated, the credential is **not consumed** — the credential policy
 (e.g., one-time-use limits) is not applied, since the actual credential key is never sent to the
@@ -689,13 +706,13 @@ fallback).
 ## How to contribute
 
 We welcome contributions to this project. To ensure that the process is smooth for everyone
-involved, follow the guidelines found in [CONTRIBUTING.md](CONTRIBUTING.md).
+involved, follow the guidelines found in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## License
 
 ### Third-party component licenses
 
-See [licenses.md](licenses.md) for details.
+See [licenses.md](../licenses.md) for details.
 
 ### License details
 

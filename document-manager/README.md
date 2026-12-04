@@ -8,16 +8,17 @@ the [EUDI Wallet Reference Implementation project description](https://github.co
 This library provides a set of classes to manage documents in an EUDI Android Wallet.
 
 It defines the interfaces for DocumentManager and Document classes and provides a standard
-implementation of the DocumentManager interface using Identity Credential library by the
+implementation of the DocumentManager interface using the Multipaz library by the
 OpenWallet Foundation.
 
 Key features include:
 
 - **Multiple Credential Support**: Create multiple credentials per document for enhanced privacy and
   security
-- **Credential Policies**: Manage credential lifecycle with one-time use or rotate use policies
-- **Multiple Document Formats**: Support for both MSO mDOC (ISO 18013-5) and SD-JWT VC (
-  draft-ietf-oauth-selective-disclosure-jwt-12) formats
+- **Credential Policies**: Manage credential lifecycle with once-only, limited-time or rotating-batch
+  policies
+- **Multiple Document Formats**: Support for both MSO mDOC (ISO 18013-5) and SD-JWT VC
+  (draft-ietf-oauth-sd-jwt-vc) formats
 - **Enhanced Security**: Advanced key management and secure credential storage
 - **Metadata Support**: Rich display information and claim metadata for improved user experience
 
@@ -57,11 +58,11 @@ file.
 ```kotlin
 dependencies {
     // EUDI Wallet Documents Manager library
-  implementation("eu.europa.ec.eudi:eudi-lib-android-wallet-document-manager:0.17.0")
+    implementation("eu.europa.ec.eudi:eudi-lib-android-wallet-document-manager:1.0.0-SNAPSHOT")
 
     // Optional: Use the multipaz-android library if you want to use the implementations for Storage and SecureArea
     // for Android devices, provided by the OpenWallet Foundation
-    implementation("org.multipaz:multipaz-android:0.99.0")
+    implementation("org.multipaz:multipaz-android:0.101.0")
 }
 ```
 
@@ -74,11 +75,11 @@ For source code documentation, see in [docs](docs/index.md) directory.
 ### Instantiating the DocumentManager
 
 To create an instance of the DocumentManager class, use the DocumentManager.Builder class.
-Builder requires a Storage and SecureArea instance to be set before building the
-DocumentManager.
+Builder requires an identifier, a Storage and a SecureAreaRepository instance to be set before
+building the DocumentManager.
 
 The following code snippet shows an example on how to create EphemeralStorage and
-SoftwareSecureArea instances, provided by the Identity Credential library, and use them later to
+SoftwareSecureArea instances, provided by the Multipaz library, and use them later to
 create a DocumentManager instance.
 
 Any implementations of Storage and SecureArea can be used.
@@ -86,13 +87,13 @@ Any implementations of Storage and SecureArea can be used.
 ```kotlin
 val storage = EphemeralStorage()
 val secureArea = SoftwareSecureArea.create(storage)
-val secureAreaRepository = SecureAreaRepository.build {
-    add(secureArea)
-}
+val secureAreaRepository = SecureAreaRepository.Builder()
+    .add(secureArea)
+    .build()
 ```
 
 To use the DocumentManager with the Multipaz library for android, you must add the
-`org.multipaz:multipaz-android:0.95.0` dependency to your project, and use the provided
+`org.multipaz:multipaz-android:0.101.0` dependency to your project, and use the provided
 implementations for Storage and SecureArea for Android devices.
 
 ```kotlin
@@ -153,8 +154,8 @@ classDiagram
         + getValidUntil() Result
         + isCertified() Boolean
         + consumingCredential(block) Result~T~
-        + signConsumingCredential(keyUnlockData KeyUnlockData?) Result~EcSignature~
-        + keyAgreementConsumingCredential(keyUnlockData KeyUnlockData?) Result~SharedSecret~
+        + signConsumingCredential(dataToSign ByteArray, keyUnlockData KeyUnlockData?) Result~EcSignature~
+        + keyAgreementConsumingCredential(otherPublicKey ByteArray, keyUnlockData KeyUnlockData?) Result~SharedSecret~
     }
 ```
 
@@ -169,7 +170,7 @@ documents of mso_mdoc format of a specific docType:
 
 ```kotlin
 val documents = documentManager.getDocuments { document ->
-    (document.format as MsoMdocFormat).docType == "eu.europa.ec.eudi.pid.1"
+    (document.format as? MsoMdocFormat)?.docType == "eu.europa.ec.eudi.pid.1"
 }
 ```
 
@@ -274,7 +275,8 @@ val numberOfCredentials = issuedDocument.credentialsCount()
 // Get the initial number of credentials for the document
 val initialNumberOfCredentials = issuedDocument.initialCredentialsCount()
 
-// Get all credentials (does not filter by temporal validity — may include expired credentials)
+// Get the usable credentials (excludes credentials with invalidated keys and, for OnceOnly, used
+// credentials; does not filter by temporal validity — may include expired credentials)
 val credentials = issuedDocument.getCredentials()
 
 // Find an available credential (automatically selects the best one based on policy)
@@ -290,10 +292,10 @@ issuedDocument?.consumingCredential {
 
 The `findCredential()` method intelligently selects credentials based on:
 
-- Credential policy (e.g., OnceOnly or RotatingBatch)
-- Usage count (selecting least-used credentials first in rotation-based policies)
-- Validity period (ensuring the credential is currently valid)
-- Availability (excluding deleted or invalidated credentials)
+- Validity period (the credential is valid at `now`, which defaults to the current time)
+- Usage count (the credential with the lowest usage count is selected)
+- Availability (credentials with invalidated keys are excluded; with OnceOnly, used credentials
+  are excluded)
 
 ### Document Creation Example
 
@@ -321,17 +323,18 @@ val unsignedDocument = createDocumentResult.getOrThrow()
 val popSigners = unsignedDocument.getPoPSigners()
 
 
-// prepare keyUnlockData to unlock the key
-val keyUnlockData = SoftwareKeyUnlockData(
-    passphrase = "passphrase required to unlock the key"
-)
-
 // proof of key possession
-val publicKeys = popSigners.map { it.getKeyInfo().publicKey.toCoseBytes }
+val publicKeys = popSigners.map { Cbor.encode(it.getKeyInfo().publicKey.toDataItem()) }
 val dataToSignFromIssuer: ByteArray = TODO("Data to sign from issuer for proof of key possession")
-val proofs = popSigners
-    .map { it.signPoP(dataToSignFromIssuer, keyUnlockData = keyUnlockData) }
-    .map { it.toCoseEncoded() }
+val proofs = popSigners.map { signer ->
+    // prepare keyUnlockData to unlock the key
+    val keyUnlockData = SoftwareKeyUnlockData(
+        secureArea = signer.secureArea as SoftwareSecureArea,
+        alias = signer.keyAlias,
+        passphrase = "passphrase required to unlock the key"
+    )
+    signer.signPoP(dataToSignFromIssuer, keyUnlockData = keyUnlockData).toCoseEncoded()
+}
 // send the public keys and the signature proofs to the issuer
 
 val documentData: List<IssuerProvidedCredential> =
@@ -381,7 +384,7 @@ requireNotNull(sdJwtVcDocument)
 require(sdJwtVcDocument.format is SdJwtVcFormat)
 
 // Access the original SD-JWT VC string from the credential 
-val sdJwtVc = sdJwtVcDocument.findCredential()?.issuerProvidedData?.let { String(it) }
+val sdJwtVc = sdJwtVcDocument.findCredential()?.issuerProvidedData?.toByteArray()?.decodeToString()
 ```
 
 **Note:** For `SdJwtVcFormat`, the `DocumentManager.storeIssuedDocument()` method expects the
@@ -486,11 +489,9 @@ Documents can be certified to verify their authenticity:
 val issuedDocument = documentManager.getDocumentById("document_id") as? IssuedDocument
 val isCertified = issuedDocument?.isCertified() == true
 
-// Check if any of the document's credentials have been invalidated
-// Note: getCredentials() does not filter by temporal validity (validFrom/validUntil)
-val invalidatedKeys: Map<String, Boolean> = issuedDocument?.getCredentials()
-    ?.associate { it.alias to it.isInvalidated() }
-    ?: emptyMap()
+// Credentials whose keys are invalidated are not returned by getCredentials();
+// compare credentialsCount() with initialCredentialsCount() to see how many remain
+val remainingCredentials = issuedDocument?.credentialsCount()
 ```
 
 #### Data Access Methods
@@ -504,7 +505,7 @@ name to display on the home screen. Here is an example of how to do that for mso
 val pidDocument = documentManager.getDocumentById("pid_document_id") as IssuedDocument
 
 // Pull `given_name` out of the PID, regardless of format.
-val givenNameClaim: String? = when (val data = pidDocument.data) {
+val givenNameClaim: DocumentClaim? = when (val data = pidDocument.data) {
     // mso_mdoc: data element name within a namespace.
     is MsoMdocData -> data.claims
         .find {
@@ -517,8 +518,8 @@ val givenNameClaim: String? = when (val data = pidDocument.data) {
         .find { it.claimName == "given_name" }
 }
 
-val givenName = givenNameClaim?.value as String
-val givenNameDisplay = givenNameClaim.issuerMetadata?.display
+val givenName = givenNameClaim?.value as? String
+val givenNameDisplay = givenNameClaim?.issuerMetadata?.display
     ?.find { it.locale == Locale.getDefault() }
 ```
 
@@ -582,13 +583,13 @@ val documentDataAsJson: JSONObject? = document?.nameSpacedDataJSONObject
 ## How to contribute
 
 We welcome contributions to this project. To ensure that the process is smooth for everyone
-involved, follow the guidelines found in [CONTRIBUTING.md](CONTRIBUTING.md).
+involved, follow the guidelines found in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## License
 
 ### Third-party component licenses
 
-See [licenses.md](licenses.md) for details.
+See [licenses.md](../licenses.md) for details.
 
 ### License details
 
