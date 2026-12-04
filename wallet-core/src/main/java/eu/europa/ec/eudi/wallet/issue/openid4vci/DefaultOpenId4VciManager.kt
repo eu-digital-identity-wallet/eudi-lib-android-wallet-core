@@ -22,11 +22,11 @@ import androidx.core.net.toUri
 import eu.europa.ec.eudi.openid4vci.CredentialConfigurationIdentifier
 import eu.europa.ec.eudi.openid4vci.CredentialIdentifier
 import eu.europa.ec.eudi.openid4vci.CredentialIssuanceError
-import eu.europa.ec.eudi.openid4vci.IssuanceRequestPayload
 import eu.europa.ec.eudi.openid4vci.CredentialIssuerId
 import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadata
 import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadataResolver
 import eu.europa.ec.eudi.openid4vci.DeferredIssuer
+import eu.europa.ec.eudi.openid4vci.IssuanceRequestPayload
 import eu.europa.ec.eudi.openid4vci.Issuer
 import eu.europa.ec.eudi.openid4vci.IssuerMetadataPolicy
 import eu.europa.ec.eudi.openid4vci.SubmissionOutcome
@@ -114,7 +114,17 @@ internal class DefaultOpenId4VciManager(
         OfferResolver(config, httpClientFactory, issuerMetadataPolicy)
     }
     internal val issuerCreator: IssuerCreator by lazy {
-        IssuerCreator(context, config, httpClientFactory, walletProvider, walletAttestationKeyManager, logger, issuerMetadataPolicy, issuerRegistrationEnabled, issuerRegistration)
+        IssuerCreator(
+            context,
+            config,
+            httpClientFactory,
+            walletProvider,
+            walletAttestationKeyManager,
+            logger,
+            issuerMetadataPolicy,
+            issuerRegistrationEnabled,
+            issuerRegistration
+        )
     }
     internal val issuerAuthorization: IssuerAuthorization by lazy {
         val handler = config.authorizationHandler ?: BrowserAuthorizationHandler(context, logger)
@@ -164,7 +174,7 @@ internal class DefaultOpenId4VciManager(
             listOf(credentialConfigurationId),
             txCode,
             executor,
-            onIssueEvent
+            onIssueEvent = onIssueEvent
         )
     }
 
@@ -173,6 +183,7 @@ internal class DefaultOpenId4VciManager(
         credentialConfigurationIds: List<String>,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
     ) {
         launch(executor, onIssueEvent) { coroutineScope, listener ->
@@ -180,10 +191,18 @@ internal class DefaultOpenId4VciManager(
                 issuanceMetadataStore.encryptLegacyRecords()
                 val (issuer, issuerRegistration, clientAttestationPopKeyId) = issuerCreator.createIssuer(
                     issuerUrl,
-                    credentialConfigurationIds.map{ id -> CredentialConfigurationIdentifier(id) }
+                    credentialConfigurationIds.map { id -> CredentialConfigurationIdentifier(id) }
                 )
                 val offer = Offer(issuer.credentialOffer, issuerRegistration)
-                doIssue(issuer, offer, txCode, listener, userTriggered = true, clientAttestationPopKeyId)
+                doIssue(
+                    issuer,
+                    offer,
+                    txCode,
+                    listener,
+                    userTriggered = true,
+                    clientAttestationPopKeyId,
+                    additionalAuthorizationParameters,
+                )
             } catch (e: Throwable) {
                 listener(failure(e))
                 coroutineScope.cancel("issueDocumentByConfigurationIdentifier failed", e)
@@ -196,14 +215,26 @@ internal class DefaultOpenId4VciManager(
         format: DocumentFormat,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
     ) {
         launch(executor, onIssueEvent) { coroutineScope, listener ->
             try {
                 issuanceMetadataStore.encryptLegacyRecords()
-                val (issuer, issuerRegistration, clientAttestationPopKeyId) = issuerCreator.createIssuer(issuerUrl, format)
+                val (issuer, issuerRegistration, clientAttestationPopKeyId) = issuerCreator.createIssuer(
+                    issuerUrl,
+                    format
+                )
                 val offer = Offer(issuer.credentialOffer, issuerRegistration)
-                doIssue(issuer, offer, txCode, listener, userTriggered = true, clientAttestationPopKeyId)
+                doIssue(
+                    issuer,
+                    offer,
+                    txCode,
+                    listener,
+                    userTriggered = true,
+                    clientAttestationPopKeyId,
+                    additionalAuthorizationParameters,
+                )
             } catch (e: Throwable) {
                 listener(failure(e))
                 coroutineScope.cancel("issueDocumentByDocType failed", e)
@@ -234,12 +265,15 @@ internal class DefaultOpenId4VciManager(
         offer: Offer,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
     ) {
         launch(executor, onIssueEvent) { coroutineScope, listener ->
             try {
                 issuanceMetadataStore.encryptLegacyRecords()
-                val (issuer, issuerRegistration, clientAttestationPopKeyId) = issuerCreator.createIssuer(offer)
+                val (issuer, issuerRegistration, clientAttestationPopKeyId) = issuerCreator.createIssuer(
+                    offer
+                )
                 doIssue(
                     issuer,
                     offer.copy(issuerRegistration = issuerRegistration),
@@ -247,6 +281,7 @@ internal class DefaultOpenId4VciManager(
                     listener,
                     userTriggered = false,
                     clientAttestationPopKeyId,
+                    additionalAuthorizationParameters,
                 )
             } catch (e: Throwable) {
                 listener(failure(e))
@@ -255,18 +290,20 @@ internal class DefaultOpenId4VciManager(
         }
     }
 
-
     override fun issueDocumentByOfferUri(
         offerUri: String,
         txCode: String?,
         executor: Executor?,
+        additionalAuthorizationParameters: Map<String, String>?,
         onIssueEvent: OpenId4VciManager.OnIssueEvent,
     ) {
         launch(executor, onIssueEvent) { coroutineScope, listener ->
             try {
                 issuanceMetadataStore.encryptLegacyRecords()
                 val offer = offerResolver.resolve(offerUri).getOrThrow()
-                val (issuer, issuerRegistration, clientAttestationPopKeyId) = issuerCreator.createIssuer(offer)
+                val (issuer, issuerRegistration, clientAttestationPopKeyId) = issuerCreator.createIssuer(
+                    offer
+                )
                 doIssue(
                     issuer,
                     offer.copy(issuerRegistration = issuerRegistration),
@@ -274,6 +311,7 @@ internal class DefaultOpenId4VciManager(
                     listener,
                     userTriggered = false,
                     clientAttestationPopKeyId,
+                    additionalAuthorizationParameters,
                 )
             } catch (e: Throwable) {
                 listener(failure(e))
@@ -408,7 +446,11 @@ internal class DefaultOpenId4VciManager(
             resolver.resolve(metadata = metadata, offeredConfigurationIds = configurationIds)
         }.fold(
             onSuccess = { result ->
-                Result.success(result ?: RegistrationCertificateResult.Failed(RegistrationFailureReason.CERTIFICATE_ABSENT))
+                Result.success(
+                    result ?: RegistrationCertificateResult.Failed(
+                        RegistrationFailureReason.CERTIFICATE_ABSENT
+                    )
+                )
             },
             onFailure = { error ->
                 logger?.e(TAG, "issuer registration resolution failed", error)
@@ -425,7 +467,11 @@ internal class DefaultOpenId4VciManager(
             onSuccess = { metadata ->
                 evaluateIssuerRegistration(
                     metadata = metadata,
-                    configurationIds = credentialConfigurationIds.map { CredentialConfigurationIdentifier(it) },
+                    configurationIds = credentialConfigurationIds.map {
+                        CredentialConfigurationIdentifier(
+                            it
+                        )
+                    },
                 )
             },
             onFailure = { error ->
@@ -463,7 +509,10 @@ internal class DefaultOpenId4VciManager(
                 val issuanceMetadata = issuanceMetadataStore.getWithoutTokens(documentId)
                     ?: throw IllegalStateException("No issuance metadata found for document $documentId")
 
-                logger?.d(TAG, "Loaded issuanceMetadata: credentialIssuerId=${issuanceMetadata.credentialIssuerId}")
+                logger?.d(
+                    TAG,
+                    "Loaded issuanceMetadata: credentialIssuerId=${issuanceMetadata.credentialIssuerId}"
+                )
 
                 val documentFormat = documentManager.getDocumentById(documentId)?.format
                     ?: throw IllegalStateException("Document $documentId not found")
@@ -477,7 +526,12 @@ internal class DefaultOpenId4VciManager(
                     listOf(CredentialConfigurationIdentifier(issuanceMetadata.credentialConfigurationIdentifier)),
                     existingDpopKeyAlias = issuanceMetadata.dPoPKeyAlias,
                     existingClientAttestationKey = issuanceMetadata.clientAttestationPopKeyId?.let { alias ->
-                        issuanceMetadata.authorizationServerId?.let { StoredClientAttestationKey(alias, it) }
+                        issuanceMetadata.authorizationServerId?.let {
+                            StoredClientAttestationKey(
+                                alias,
+                                it
+                            )
+                        }
                     },
                 )
 
@@ -514,18 +568,22 @@ internal class DefaultOpenId4VciManager(
                         // client attestation key and authorization server
                         check(
                             metadataWithLatestTokens.credentialIssuerId == issuanceMetadata.credentialIssuerId &&
-                                metadataWithLatestTokens.credentialConfigurationIdentifier ==
-                                issuanceMetadata.credentialConfigurationIdentifier &&
-                                metadataWithLatestTokens.dPoPKeyAlias == issuanceMetadata.dPoPKeyAlias &&
-                                metadataWithLatestTokens.clientAttestationPopKeyId ==
-                                issuanceMetadata.clientAttestationPopKeyId &&
-                                metadataWithLatestTokens.authorizationServerId == issuanceMetadata.authorizationServerId
+                                    metadataWithLatestTokens.credentialConfigurationIdentifier ==
+                                    issuanceMetadata.credentialConfigurationIdentifier &&
+                                    metadataWithLatestTokens.dPoPKeyAlias == issuanceMetadata.dPoPKeyAlias &&
+                                    metadataWithLatestTokens.clientAttestationPopKeyId ==
+                                    issuanceMetadata.clientAttestationPopKeyId &&
+                                    metadataWithLatestTokens.authorizationServerId == issuanceMetadata.authorizationServerId
                         ) {
                             "The issuance metadata of document $documentId changed during its re-issuance"
                         }
-                        issuanceMetadataStore.checkTokensCanBeStored(documentId, metadataWithLatestTokens)
+                        issuanceMetadataStore.checkTokensCanBeStored(
+                            documentId,
+                            metadataWithLatestTokens
+                        )
                         val refreshedRequest = with(issuer) {
-                            ReissuanceIssuer().reconstructAuthorizedRequest(metadataWithLatestTokens).refresh().getOrThrow()
+                            ReissuanceIssuer().reconstructAuthorizedRequest(metadataWithLatestTokens)
+                                .refresh().getOrThrow()
                         }
                         metadataWithLatestTokens.refreshToken?.let { oldRefreshToken ->
                             runCatching {
@@ -534,11 +592,26 @@ internal class DefaultOpenId4VciManager(
                                     refreshedRequest,
                                     recordReadBeforeRefresh = documentId to metadataWithLatestTokens,
                                 ) { failedId, error ->
-                                    logger?.e(TAG, "Failed to store refreshed tokens for document $failedId", error)
+                                    logger?.e(
+                                        TAG,
+                                        "Failed to store refreshed tokens for document $failedId",
+                                        error
+                                    )
                                 }
                             }
-                                .onSuccess { logger?.d(TAG, "Stored refreshed tokens for documents $it") }
-                                .onFailure { logger?.e(TAG, "Failed to store refreshed tokens", it) }
+                                .onSuccess {
+                                    logger?.d(
+                                        TAG,
+                                        "Stored refreshed tokens for documents $it"
+                                    )
+                                }
+                                .onFailure {
+                                    logger?.e(
+                                        TAG,
+                                        "Failed to store refreshed tokens",
+                                        it
+                                    )
+                                }
                         }
                         refreshedRequest
                     }
@@ -548,21 +621,28 @@ internal class DefaultOpenId4VciManager(
                             && e.error == "invalid_grant"
                     val tokensUnreadable = e is SealedDataUnreadableException
                     if (!isInvalidGrant && !tokensUnreadable) throw e
-                    val reason = if (tokensUnreadable) "stored tokens cannot be read" else "refresh token expired"
+                    val reason =
+                        if (tokensUnreadable) "stored tokens cannot be read" else "refresh token expired"
                     if (!allowAuthorizationFallback) {
                         throw ReissuanceAuthorizationException(
                             "Re-issuance of document $documentId requires user authorization ($reason)",
                             cause = e
                         )
                     }
-                    logger?.d(TAG, "Re-issuance of $documentId falls back to full authorization ($reason)")
+                    logger?.d(
+                        TAG,
+                        "Re-issuance of $documentId falls back to full authorization ($reason)"
+                    )
                     issuerAuthorization.authorize(issuer, null)
                 }
 
                 //  Resolve issuance request payloads based on credential identifiers
                 //  from the token response (one IdentifierBased payload per credential
                 //  identifier, or one ConfigurationBased payload when none are present).
-                val issuancePayloads = resolveIssuanceRequestPayloads(offer, updatedAuthorizedRequest.credentialIdentifiers)
+                val issuancePayloads = resolveIssuanceRequestPayloads(
+                    offer,
+                    updatedAuthorizedRequest.credentialIdentifiers
+                )
 
                 //  Create a new UnsignedDocument (fresh keys) via DocumentCreator
                 //    This fires IssueEvent.DocumentRequiresCreateSettings.MandatoryReusePolicy
@@ -583,7 +663,12 @@ internal class DefaultOpenId4VciManager(
                 try {
                     //  Submit the issuance request using stored AuthorizedRequest
                     //  (skips the authorization flow - uses refresh token instead)
-                    val submit = SubmitRequest(walletProvider, issuer, updatedAuthorizedRequest, config.issuanceProofProfile)
+                    val submit = SubmitRequest(
+                        walletProvider,
+                        issuer,
+                        updatedAuthorizedRequest,
+                        config.issuanceProofProfile
+                    )
                     var response = submit.request(requestMap)
                     var authorizedRequest = submit.authorizedRequest
 
@@ -596,9 +681,17 @@ internal class DefaultOpenId4VciManager(
                                 "Re-issuance of document $documentId requires user authorization (tokens expired)"
                             )
                         }
-                        logger?.d(TAG, "Re-issuance token expired for $documentId, falling back to full authorization")
+                        logger?.d(
+                            TAG,
+                            "Re-issuance token expired for $documentId, falling back to full authorization"
+                        )
                         authorizedRequest = issuerAuthorization.authorize(issuer, null)
-                        val retrySubmit = SubmitRequest(walletProvider, issuer, authorizedRequest, config.issuanceProofProfile)
+                        val retrySubmit = SubmitRequest(
+                            walletProvider,
+                            issuer,
+                            authorizedRequest,
+                            config.issuanceProofProfile
+                        )
                         response = retrySubmit.request(requestMap).also {
                             authorizedRequest = retrySubmit.authorizedRequest
                         }
@@ -607,7 +700,11 @@ internal class DefaultOpenId4VciManager(
                     //  Process the response: store new document, then delete old one
                     ProcessResponse(
                         documentManager = documentManager,
-                        deferredContextFactory = DeferredContextFactory(issuer, authorizedRequest, issuerCreator.dpopKeyAlias),
+                        deferredContextFactory = DeferredContextFactory(
+                            issuer,
+                            authorizedRequest,
+                            issuerCreator.dpopKeyAlias
+                        ),
                         clientAttestationPopKeyId = clientAttestationPopKeyId,
                         listener = listener,
                         issuedDocumentIds = issuedDocumentIds,
@@ -673,7 +770,7 @@ internal class DefaultOpenId4VciManager(
             // (e.g. response has no content-type or no JSON body)
             val exception = result.outcome.exceptionOrNull() ?: return@any false
             exception is CredentialIssuanceError.InvalidToken
-                || exception.message?.contains("401 Unauthorized") == true
+                    || exception.message?.contains("401 Unauthorized") == true
         }
     }
 
@@ -716,9 +813,12 @@ internal class DefaultOpenId4VciManager(
         listener: OpenId4VciManager.OnResult<IssueEvent>,
         userTriggered: Boolean,
         clientAttestationPopKeyId: String?,
+        additionalAuthorizationParameters: Map<String, String>? = null,
     ) {
-        var authorizedRequest = issuerAuthorization.authorize(issuer, txCode)
-        val issuancePayloads = resolveIssuanceRequestPayloads(offer, authorizedRequest.credentialIdentifiers)
+        var authorizedRequest =
+            issuerAuthorization.authorize(issuer, txCode, additionalAuthorizationParameters)
+        val issuancePayloads =
+            resolveIssuanceRequestPayloads(offer, authorizedRequest.credentialIdentifiers)
         listener(IssueEvent.Started(issuancePayloads.size))
         val issuedDocumentIds = mutableListOf<DocumentId>()
         val deferredDocumentIds = mutableListOf<DocumentId>()
@@ -731,13 +831,22 @@ internal class DefaultOpenId4VciManager(
         val requestMap = documentCreator.createDocuments(issuancePayloads)
 
         try {
-            val submit = SubmitRequest(walletProvider, issuer, authorizedRequest, config.issuanceProofProfile)
+            val submit = SubmitRequest(
+                walletProvider,
+                issuer,
+                authorizedRequest,
+                config.issuanceProofProfile
+            )
             val response = submit.request(requestMap).also {
                 authorizedRequest = submit.authorizedRequest
             }
             ProcessResponse(
                 documentManager = documentManager,
-                deferredContextFactory = DeferredContextFactory(issuer, authorizedRequest, issuerCreator.dpopKeyAlias),
+                deferredContextFactory = DeferredContextFactory(
+                    issuer,
+                    authorizedRequest,
+                    issuerCreator.dpopKeyAlias
+                ),
                 clientAttestationPopKeyId = clientAttestationPopKeyId,
                 listener = listener,
                 issuedDocumentIds = issuedDocumentIds,
@@ -770,7 +879,13 @@ internal class DefaultOpenId4VciManager(
             if (stored is UnsignedDocument && stored !is DeferredDocument) {
                 documentManager.deleteDocumentById(document.id)
                     .exceptionOrNull()
-                    ?.let { logger?.e(TAG, "Failed to delete document ${document.id} of a failed issuance", it) }
+                    ?.let {
+                        logger?.e(
+                            TAG,
+                            "Failed to delete document ${document.id} of a failed issuance",
+                            it
+                        )
+                    }
             }
         }
     }
@@ -826,14 +941,18 @@ internal class DefaultOpenId4VciManager(
 internal fun resolveIssuanceRequestPayloads(
     offer: Offer,
     credentialIdentifiers: Map<CredentialConfigurationIdentifier, List<CredentialIdentifier>>?,
-): List<Pair<Offer.OfferedDocument, IssuanceRequestPayload>> = offer.offeredDocuments.flatMap { offeredDocument ->
-    val configId = offeredDocument.configurationIdentifier
-    val identifiers = credentialIdentifiers?.get(configId)
-    if (!identifiers.isNullOrEmpty()) {
-        identifiers.map { credentialIdentifier ->
-            offeredDocument to IssuanceRequestPayload.IdentifierBased(configId, credentialIdentifier)
+): List<Pair<Offer.OfferedDocument, IssuanceRequestPayload>> =
+    offer.offeredDocuments.flatMap { offeredDocument ->
+        val configId = offeredDocument.configurationIdentifier
+        val identifiers = credentialIdentifiers?.get(configId)
+        if (!identifiers.isNullOrEmpty()) {
+            identifiers.map { credentialIdentifier ->
+                offeredDocument to IssuanceRequestPayload.IdentifierBased(
+                    configId,
+                    credentialIdentifier
+                )
+            }
+        } else {
+            listOf(offeredDocument to IssuanceRequestPayload.ConfigurationBased(configId))
         }
-    } else {
-        listOf(offeredDocument to IssuanceRequestPayload.ConfigurationBased(configId))
     }
-}
