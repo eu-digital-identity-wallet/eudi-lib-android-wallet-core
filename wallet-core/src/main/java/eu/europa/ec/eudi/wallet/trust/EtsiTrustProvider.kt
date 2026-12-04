@@ -20,6 +20,7 @@ import eu.europa.ec.eudi.etsi119602.consultation.DownloadSingleLoTE
 import eu.europa.ec.eudi.etsi119602.consultation.LoadLoTEAndPointers
 import eu.europa.ec.eudi.etsi119602.consultation.LoadSingleLoTEWithFileCache
 import eu.europa.ec.eudi.etsi119602.consultation.LotEMeta
+import eu.europa.ec.eudi.etsi119602.consultation.ParseJwt
 import eu.europa.ec.eudi.etsi119602.consultation.ProvisionTrustAnchorsFromLoTEs
 import eu.europa.ec.eudi.etsi119602.consultation.eu
 import eu.europa.ec.eudi.etsi119602.consultation.eudiwJvm
@@ -124,6 +125,7 @@ internal class EtsiTrustProvider(
             constraints = config.loteConstraints,
             verifyJwtSignature = jwtVerifier,
             loadLoTE = loadLoTE,
+            parseJwt = config.customLoteJwtParser ?: ParseJwt(),
         )
 
         // Trust anchor provisioner
