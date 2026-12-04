@@ -42,10 +42,10 @@ testng = "7.11.0"
 upokecenter-cbor = "4.5.6"
 zxing-core = "3.5.3"
 # EUDI libraries
-eudi-lib-jvm-openid4vci-kt = "0.16.1"
-eudi-lib-jvm-openid4vp-kt = "0.17.1"
-eudi-lib-jvm-sdjwt-kt = "0.21.2"
-eudi-lib-kmp-statium = "0.6.0"
+eudi-lib-jvm-openid4vci-kt = "1.0.0"
+eudi-lib-jvm-openid4vp-kt = "1.0.0"
+eudi-lib-jvm-sdjwt-kt = "1.0.0"
+eudi-lib-kmp-statium = "1.0.0"
 eudi-lib-kmp-etsi1196x2="0.5.1-alpha.1"
 
 [libraries]
