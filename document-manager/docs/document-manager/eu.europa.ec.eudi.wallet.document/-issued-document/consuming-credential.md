@@ -7,7 +7,7 @@ suspend fun &lt;[T](consuming-credential.md)&gt; [consumingCredential](consuming
 
 Performs an operation with a valid credential and handles usage policy enforcement.
 
-This method finds a valid credential, executes the provided block with it, and then applies the appropriate credential policy (either incrementing usage count for RotateUse or deleting the credential for OneTimeUse).
+This method finds a valid credential, executes the provided block with it, and then applies the appropriate credential policy (either incrementing usage count for RotatingBatch or deleting the credential for OnceOnly).
 
 #### Return
 

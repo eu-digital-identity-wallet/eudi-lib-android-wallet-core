@@ -3,17 +3,17 @@
 # WalletAttestationsProvider
 
 [release]\
-interface [WalletAttestationsProvider](index.md)
+interface [WalletAttestationsProvider](index.md) : [WalletInstanceAttestationProvider](../-wallet-instance-attestation-provider/index.md), [WalletKeyAttestationProvider](../-wallet-key-attestation-provider/index.md)
 
-Interface defining the bridge between the Wallet Core SDK and the Wallet Provider Service.
+Combined interface for backward compatibility.
 
-Implementations of this interface are responsible for communicating with the Wallet Provider's backend to retrieve cryptographic proofs (Attestations) regarding the integrity of the Wallet Application and the security of the Device.
+Provides both Wallet Instance Attestation (WIA) for client authentication and Wallet Unit Attestation (WUA) / Key Attestation for proof of possession.
 
-These attestations are required during the OpenID for Verifiable Credential Issuance (OID4VCI) flow.
+New code should prefer the narrower [WalletInstanceAttestationProvider](../-wallet-instance-attestation-provider/index.md) or [WalletKeyAttestationProvider](../-wallet-key-attestation-provider/index.md) interfaces depending on the use case.
 
 ## Functions
 
 | Name | Summary |
 |---|---|
-| [getKeyAttestation](get-key-attestation.md) | [release]<br>abstract suspend fun [getKeyAttestation](get-key-attestation.md)(keys: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;KeyInfo&gt;, nonce: Nonce?): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)&gt;<br>Retrieves the Wallet Unit Attestation (WUA) or Key Attestation. |
-| [getWalletAttestation](get-wallet-attestation.md) | [release]<br>abstract suspend fun [getWalletAttestation](get-wallet-attestation.md)(keyInfo: KeyInfo): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)&gt;<br>Retrieves the Wallet Instance Attestation (WIA). |
+| [getKeyAttestation](../-wallet-key-attestation-provider/get-key-attestation.md) | [release]<br>abstract suspend fun [getKeyAttestation](../-wallet-key-attestation-provider/get-key-attestation.md)(keys: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;KeyInfo&gt;, nonce: Nonce?): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)&gt;<br>Retrieves the Wallet Unit Attestation (WUA) or Key Attestation. |
+| [getWalletAttestation](../-wallet-instance-attestation-provider/get-wallet-attestation.md) | [release]<br>abstract suspend fun [getWalletAttestation](../-wallet-instance-attestation-provider/get-wallet-attestation.md)(keyInfo: KeyInfo): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)&gt;<br>Retrieves the Wallet Instance Attestation (WIA). |

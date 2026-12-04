@@ -3,14 +3,6 @@
 # log
 
 [release]\
-abstract fun [log](log.md)(transaction: [TransactionLog](../-transaction-log/index.md))
+abstract fun [log](log.md)(transaction: [TransactionEntry](../../eu.europa.ec.eudi.wallet.transactionLogging.model/-transaction-entry/index.md))
 
-Logs a transaction.
-
-#### Parameters
-
-release
-
-| | |
-|---|---|
-| transaction | The transaction to log. |
+Saves one transaction-log entry.

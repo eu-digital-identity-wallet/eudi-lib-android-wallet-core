@@ -3,13 +3,13 @@
 # generateResponse
 
 [release]\
-abstract fun [generateResponse](generate-response.md)(disclosedDocuments: [DisclosedDocuments](../../../-disclosed-documents/index.md), signatureAlgorithm: Algorithm? = null): [ResponseResult](../../../-response-result/index.md)
+abstract suspend fun [generateResponse](generate-response.md)(selection: CredentialSelection, keyUnlockData: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), KeyUnlockData&gt; = emptyMap()): [ResponseResult](../../../-response-result/index.md)
 
-Generates the response for the disclosed documents
+Generates the response for the user-confirmed selection.
 
 #### Return
 
-the response result containing the response or the error
+the response result containing the wire response or an error.
 
 #### Parameters
 
@@ -17,5 +17,5 @@ release
 
 | | |
 |---|---|
-| disclosedDocuments | the disclosed documents |
-| signatureAlgorithm | the signature algorithm |
+| selection | the user's CredentialSelection of credentials/claims to disclose. The selection's matches must originate from this [Success](index.md)'s presentmentData tree. |
+| keyUnlockData | per-credential unlock data, keyed by the `Credential.identifier`. Empty by default. |

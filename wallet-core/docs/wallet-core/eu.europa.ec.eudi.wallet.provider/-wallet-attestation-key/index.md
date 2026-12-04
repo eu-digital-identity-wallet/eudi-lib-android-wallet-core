@@ -22,4 +22,4 @@ open class [WalletAttestationKey](index.md)(val keyInfo: KeyInfo, val signFuncti
 
 | Name | Summary |
 |---|---|
-| [toClientAuthentication](to-client-authentication.md) | [release]<br>suspend fun [WalletAttestationsProvider](../-wallet-attestations-provider/index.md).[toClientAuthentication](to-client-authentication.md)(): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;ClientAuthentication.AttestationBased&gt; |
+| [toClientAuthentication](to-client-authentication.md) | [release]<br>fun [WalletInstanceAttestationProvider](../-wallet-instance-attestation-provider/index.md).[toClientAuthentication](to-client-authentication.md)(clientId: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;ClientAuthentication.AttestationBased&gt; |

@@ -3,6 +3,14 @@
 # getIssuerMetadata
 
 [release]\
-abstract suspend fun [getIssuerMetadata](get-issuer-metadata.md)(): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;CredentialIssuerMetadata&gt;
+abstract suspend fun [getIssuerMetadata](get-issuer-metadata.md)(issuerUrl: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;CredentialIssuerMetadata&gt;
 
-Provides the issuer metadata
+Provides the issuer metadata for the given issuer URL.
+
+#### Parameters
+
+release
+
+| | |
+|---|---|
+| issuerUrl | the issuer URL to resolve metadata from |

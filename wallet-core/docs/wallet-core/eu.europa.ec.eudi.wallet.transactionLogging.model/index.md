@@ -1,0 +1,17 @@
+//[wallet-core](../../index.md)/[eu.europa.ec.eudi.wallet.transactionLogging.model](index.md)
+
+# Package-level declarations
+
+## Types
+
+| Name | Summary |
+|---|---|
+| [ClaimInfo](-claim-info/index.md) | [release]<br>@Serializable<br>data class [ClaimInfo](-claim-info/index.md)(val credentialIdentifier: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), val claims: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[ClaimPath](-claim-path/index.md)&gt;)<br>Which claims were requested or presented in a transaction (TS10 §3.19.2). |
+| [ClaimPath](-claim-path/index.md) | [release]<br>@Serializable(with = ClaimPathSerializer::class)<br>data class [ClaimPath](-claim-path/index.md)(val segments: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[ClaimPath.Segment](-claim-path/-segment/index.md)&gt;)<br>Points to a claim (or set of claims) inside a credential (OpenID4VP §7). |
+| [MultiLangString](-multi-lang-string/index.md) | [release]<br>@Serializable<br>data class [MultiLangString](-multi-lang-string/index.md)(val lang: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), val content: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html))<br>A piece of text in one language (TS05 §2.4.5). Use a list of these for multi-language text. |
+| [Policy](-policy/index.md) | [release]<br>@Serializable<br>data class [Policy](-policy/index.md)(val type: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), val policyURI: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html))<br>A reference to a policy document (TS02 §2.8.6). |
+| [Pseudonym](-pseudonym/index.md) | [release]<br>@Serializable<br>data class [Pseudonym](-pseudonym/index.md)(val value: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), val alias: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)? = null)<br>A pseudonym (TS10 §3.19.3). Used by pseudonym transaction types. |
+| [TransactionalData](-transactional-data/index.md) | [release]<br>@Serializable<br>@[JvmInline](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.jvm/-jvm-inline/index.html)<br>value class [TransactionalData](-transactional-data/index.md)(val content: JsonArray)<br>Data of an external transaction the user authorized, such as a signature activation, carried in a presentation request (TS10 §3.19.12). |
+| [TransactionEntry](-transaction-entry/index.md) | [release]<br>@Serializable<br>sealed interface [TransactionEntry](-transaction-entry/index.md)<br>A single entry in the transaction log, as a typed Kotlin model. |
+| [TransactionResult](-transaction-result/index.md) | [release]<br>@Serializable<br>sealed interface [TransactionResult](-transaction-result/index.md)<br>The result of a transaction (TS10 §3.1). Either [Completed](-transaction-result/-completed/index.md) or [NotCompleted](-transaction-result/-not-completed/index.md). |
+| [TransactionType](-transaction-type/index.md) | [release]<br>enum [TransactionType](-transaction-type/index.md) : [Enum](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-enum/index.html)&lt;[TransactionType](-transaction-type/index.md)&gt; <br>The kind of a transaction (TS10 §3.1). |

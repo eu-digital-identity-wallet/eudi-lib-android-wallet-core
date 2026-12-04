@@ -3,35 +3,15 @@
 # generateResponse
 
 [release]\
-open override fun [generateResponse](generate-response.md)(disclosedDocuments: DisclosedDocuments, signatureAlgorithm: Algorithm?): ResponseResult
+open suspend override fun [generateResponse](generate-response.md)(selection: CredentialSelection, keyUnlockData: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), KeyUnlockData&gt;): ResponseResult
 
-Generates an OpenID4VP response with verifiable presentations for the selected documents.
+Generates an [OpenId4VpResponse](../../eu.europa.ec.eudi.wallet.transfer.openId4vp/-open-id4-vp-response/index.md) with one VerifiablePresentation per selected match.
 
-This method creates appropriate verifiable presentations based on the document format:
+Matches are grouped by their originating credential query's id (projected to a QueryId for [OpenId4VpResponse.respondedDocuments](../../eu.europa.ec.eudi.wallet.transfer.openId4vp/-open-id4-vp-response/responded-documents.md)). Format selection (`mso_mdoc` vs `dc+sd-jwt`) is driven by the source query's format, so a single selection can mix formats across queries.
 
-- 
-   For MSO mdoc format documents, it generates ISO 18013-5 compatible presentations
-- 
-   For SD-JWT VC format documents, it creates SD-JWT format verifiable presentations
+Per-credential [keyUnlockData](generate-response.md) is keyed by `match.credential.identifier`.
 
-Important aspects:
+[release]\
+suspend fun [generateResponse](generate-response.md)(selection: CredentialSelection, keyUnlockData: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), KeyUnlockData&gt;, sessionTranscriptProvider: (ResolvedRequestObject) -&gt; [ByteArray](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-byte-array/index.html), sdJwtAudience: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)?): ResponseResult
 
-- 
-   Only one document per query ID is disclosed (if multiple are selected, only the first is used)
-- 
-   Each document is wrapped in its appropriate format-specific verifiable presentation
-- 
-   Documents are tracked with proper metadata for later transaction logging
-
-#### Return
-
-ResponseResult with prepared response or error information
-
-#### Parameters
-
-release
-
-| | |
-|---|---|
-| disclosedDocuments | Documents selected by the user to disclose |
-| signatureAlgorithm | Algorithm to use for signing the presentations |
+Core response builder, parameterized so the DC API channel can inject the `OpenID4VPDCAPIHandover`-based session transcript (via [sessionTranscriptProvider](generate-response.md), which receives resolvedRequestObject) and the SD-JWT VC `aud` ([sdJwtAudience](generate-response.md), `origin:<origin>` for DC API). The default 2-arg override reproduces the HTTP behaviour.

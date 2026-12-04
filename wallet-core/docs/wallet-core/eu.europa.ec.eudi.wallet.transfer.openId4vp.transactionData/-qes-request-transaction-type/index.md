@@ -1,0 +1,35 @@
+//[wallet-core](../../../index.md)/[eu.europa.ec.eudi.wallet.transfer.openId4vp.transactionData](../index.md)/[QesRequestTransactionType](index.md)
+
+# QesRequestTransactionType
+
+[release]\
+object [QesRequestTransactionType](index.md) : TransactionType&lt;[QesRequest](../-qes-request/index.md)&gt; 
+
+The transaction data type with which a relying party asks the wallet to have one or more documents signed. Its payload is a [QesRequest](../-qes-request/index.md).
+
+## Properties
+
+| Name | Summary |
+|---|---|
+| [displayName](../-raw-transaction-type/index.md#-1213330131%2FProperties%2F-946843593) | [release]<br>val [displayName](../-raw-transaction-type/index.md#-1213330131%2FProperties%2F-946843593): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+| [identifier](../-raw-transaction-type/index.md#-209428393%2FProperties%2F-946843593) | [release]<br>val [identifier](../-raw-transaction-type/index.md#-209428393%2FProperties%2F-946843593): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+| [iso18013RequestInfoIdentifier](../-raw-transaction-type/index.md#125849370%2FProperties%2F-946843593) | [release]<br>val [iso18013RequestInfoIdentifier](../-raw-transaction-type/index.md#125849370%2FProperties%2F-946843593): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+| [kbJwtResponseClaimName](../-raw-transaction-type/index.md#-76403318%2FProperties%2F-946843593) | [release]<br>val [kbJwtResponseClaimName](../-raw-transaction-type/index.md#-76403318%2FProperties%2F-946843593): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+| [openId4VpMdocResponseNamespace](../-raw-transaction-type/index.md#2047068122%2FProperties%2F-946843593) | [release]<br>val [openId4VpMdocResponseNamespace](../-raw-transaction-type/index.md#2047068122%2FProperties%2F-946843593): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+
+## Functions
+
+| Name | Summary |
+|---|---|
+| [generateMdocResponseElements](../-raw-transaction-type/index.md#1189456603%2FFunctions%2F-946843593) | [release]<br>open suspend fun [generateMdocResponseElements](../-raw-transaction-type/index.md#1189456603%2FFunctions%2F-946843593)(transactionData: TransactionData&lt;[QesRequest](../-qes-request/index.md)&gt;, credential: Credential, userInput: TransactionUserInput?, docRequestId: [Int](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html)?): [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), DataItem&gt; |
+| [generateSdJwtResponseClaims](../-raw-transaction-type/index.md#-694081662%2FFunctions%2F-946843593) | [release]<br>open suspend fun [generateSdJwtResponseClaims](../-raw-transaction-type/index.md#-694081662%2FFunctions%2F-946843593)(transactionData: TransactionData&lt;[QesRequest](../-qes-request/index.md)&gt;, credential: Credential, userInput: TransactionUserInput?, docRequestId: [Int](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html)?): [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), JsonElement&gt; |
+| [getMdocResponseNamespace](../-raw-transaction-type/index.md#863176410%2FFunctions%2F-946843593) | [release]<br>fun [getMdocResponseNamespace](../-raw-transaction-type/index.md#863176410%2FFunctions%2F-946843593)(protocol: TransactionProtocol): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+| [isApplicable](../-raw-transaction-type/index.md#404495964%2FFunctions%2F-946843593) | [release]<br>open suspend fun [isApplicable](../-raw-transaction-type/index.md#404495964%2FFunctions%2F-946843593)(transactionData: TransactionData&lt;[QesRequest](../-qes-request/index.md)&gt;, credential: Credential): [Boolean](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html) |
+| [parseCbor](../-raw-transaction-type/index.md#-1050597936%2FFunctions%2F-946843593) | [release]<br>open fun [parseCbor](../-raw-transaction-type/index.md#-1050597936%2FFunctions%2F-946843593)(serialized: DataItem): TransactionData&lt;[QesRequest](../-qes-request/index.md)&gt; |
+| [parseIso18013Request](../-raw-transaction-type/index.md#-83277739%2FFunctions%2F-946843593) | [release]<br>open fun [parseIso18013Request](../-raw-transaction-type/index.md#-83277739%2FFunctions%2F-946843593)(dataItem: DataItem): [QesRequest](../-qes-request/index.md) |
+| [parseJson](parse-json.md) | [release]<br>open override fun [parseJson](parse-json.md)(serialized: ByteString): TransactionData&lt;[QesRequest](../-qes-request/index.md)&gt; |
+| [parseOpenId4VpRequest](parse-open-id4-vp-request.md) | [release]<br>open override fun [parseOpenId4VpRequest](parse-open-id4-vp-request.md)(jsonString: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)): [QesRequest](../-qes-request/index.md) |
+| [serializeIso18013Request](../-raw-transaction-type/index.md#171709476%2FFunctions%2F-946843593) | [release]<br>open fun [serializeIso18013Request](../-raw-transaction-type/index.md#171709476%2FFunctions%2F-946843593)(payload: [QesRequest](../-qes-request/index.md)): DataItem |
+| [serializeOpenId4VpRequest](../-raw-transaction-type/index.md#322814442%2FFunctions%2F-946843593) | [release]<br>open fun [serializeOpenId4VpRequest](../-raw-transaction-type/index.md#322814442%2FFunctions%2F-946843593)(payload: [QesRequest](../-qes-request/index.md), credentialIds: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)&gt;, hashAlgorithms: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;Algorithm&gt;?): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+| [verifyMdocResponse](../-raw-transaction-type/index.md#-971536675%2FFunctions%2F-946843593) | [release]<br>open suspend fun [verifyMdocResponse](../-raw-transaction-type/index.md#-971536675%2FFunctions%2F-946843593)(transactionData: TransactionData&lt;[QesRequest](../-qes-request/index.md)&gt;, responseElements: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), DataItem&gt;) |
+| [verifySdJwtResponse](../-raw-transaction-type/index.md#-2059265302%2FFunctions%2F-946843593) | [release]<br>open suspend fun [verifySdJwtResponse](../-raw-transaction-type/index.md#-2059265302%2FFunctions%2F-946843593)(transactionData: TransactionData&lt;[QesRequest](../-qes-request/index.md)&gt;, responseClaims: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), JsonElement&gt;) |

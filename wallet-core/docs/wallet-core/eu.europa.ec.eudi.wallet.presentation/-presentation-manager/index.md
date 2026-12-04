@@ -2,7 +2,7 @@
 
 # PresentationManager
 
-interface [PresentationManager](index.md) : TransferEvent.Listenable, ReaderTrustStoreAware
+interface [PresentationManager](index.md) : TransferEvent.Listenable
 
 The PresentationManager is responsible for managing the presentation of the wallet's documents to the verifier. The wallet can present the documents in two ways:
 
@@ -13,9 +13,9 @@ The PresentationManager is responsible for managing the presentation of the wall
 
 This interface extends TransferEvent.Listenable that allows to listen to the transfer events through which it receives the requests from the verifier. After receiving the eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor.ProcessedRequest the wallet can generate the response with eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor.ProcessedRequest.Success.generateResponse and send it back to the verifier by calling [sendResponse](send-response.md) method.
 
-It also extends ReaderTrustStoreAware that allows to set the ReaderTrustStore that is used to verify the authenticity of the reader.
-
 It provides also functionality to start the NFC engagement by calling [enableNFCEngagement](enable-n-f-c-engagement.md) method and stop it by calling [disableNFCEngagement](disable-n-f-c-engagement.md) method.
+
+Reader trust is configured at build time via eu.europa.ec.eudi.iso18013.transfer.response.ReaderAuthPolicy through [eu.europa.ec.eudi.wallet.EudiWalletConfig.configureReaderAuthentication](../../eu.europa.ec.eudi.wallet/-eudi-wallet-config/configure-reader-authentication.md).
 
 #### Inheritors
 
@@ -24,25 +24,24 @@ It provides also functionality to start the NFC engagement by calling [enableNFC
 | [EudiWallet](../../eu.europa.ec.eudi.wallet/-eudi-wallet/index.md) |
 | [EudiWalletImpl](../../eu.europa.ec.eudi.wallet/-eudi-wallet-impl/index.md) |
 | [PresentationManagerImpl](../-presentation-manager-impl/index.md) |
-| [TransactionsDecorator](../../eu.europa.ec.eudi.wallet.transactionLogging.presentation/-transactions-decorator/index.md) |
+| [PresentationLogger](../../eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation/-presentation-logger/index.md) |
 
 ## Properties
 
 | Name | Summary |
 |---|---|
 | [nfcEngagementServiceClass](nfc-engagement-service-class.md) | [release]<br>abstract val [nfcEngagementServiceClass](nfc-engagement-service-class.md): [Class](https://developer.android.com/reference/kotlin/java/lang/Class.html)&lt;out NfcEngagementService&gt;? |
-| [readerTrustStore](../../eu.europa.ec.eudi.wallet.transactionLogging.presentation/-transactions-decorator/index.md#1164183302%2FProperties%2F-946843593) | [release]<br>abstract var [readerTrustStore](../../eu.europa.ec.eudi.wallet.transactionLogging.presentation/-transactions-decorator/index.md#1164183302%2FProperties%2F-946843593): ReaderTrustStore? |
 
 ## Functions
 
 | Name | Summary |
 |---|---|
-| [addTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.presentation/-transactions-decorator/index.md#-1321081126%2FFunctions%2F-946843593) | [release]<br>abstract fun [addTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.presentation/-transactions-decorator/index.md#-1321081126%2FFunctions%2F-946843593)(listener: TransferEvent.Listener): TransferEvent.Listenable |
+| [addTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation/-presentation-logger/index.md#-1321081126%2FFunctions%2F-946843593) | [release]<br>abstract fun [addTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation/-presentation-logger/index.md#-1321081126%2FFunctions%2F-946843593)(listener: TransferEvent.Listener): TransferEvent.Listenable |
 | [disableNFCEngagement](disable-n-f-c-engagement.md) | [release]<br>abstract fun [disableNFCEngagement](disable-n-f-c-engagement.md)(activity: [ComponentActivity](https://developer.android.com/reference/kotlin/androidx/activity/ComponentActivity.html)): [PresentationManager](index.md)<br>Disable the NFC device engagement for the wallet. This method should be called in the activity's [ComponentActivity.onPause](https://developer.android.com/reference/kotlin/android/app/Activity.html#onpause) method. |
 | [enableNFCEngagement](enable-n-f-c-engagement.md) | [release]<br>abstract fun [enableNFCEngagement](enable-n-f-c-engagement.md)(activity: [ComponentActivity](https://developer.android.com/reference/kotlin/androidx/activity/ComponentActivity.html)): [PresentationManager](index.md)<br>Enable the NFC device engagement for the wallet. This method should be called in the activity's [ComponentActivity.onResume](https://developer.android.com/reference/kotlin/android/app/Activity.html#onresume) method. |
 | [rejectRemotePresentation](reject-remote-presentation.md) | [release]<br>abstract fun [rejectRemotePresentation](reject-remote-presentation.md)()<br>Rejects the current remote presentation request. |
 | [removeAllTransferEventListeners](index.md#-812467576%2FFunctions%2F-946843593) | [release]<br>abstract fun [removeAllTransferEventListeners](index.md#-812467576%2FFunctions%2F-946843593)(): TransferEvent.Listenable |
-| [removeTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.presentation/-transactions-decorator/index.md#1314902509%2FFunctions%2F-946843593) | [release]<br>abstract fun [removeTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.presentation/-transactions-decorator/index.md#1314902509%2FFunctions%2F-946843593)(listener: TransferEvent.Listener): TransferEvent.Listenable |
+| [removeTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation/-presentation-logger/index.md#1314902509%2FFunctions%2F-946843593) | [release]<br>abstract fun [removeTransferEventListener](../../eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation/-presentation-logger/index.md#1314902509%2FFunctions%2F-946843593)(listener: TransferEvent.Listener): TransferEvent.Listenable |
 | [sendResponse](send-response.md) | [release]<br>abstract fun [sendResponse](send-response.md)(response: Response)<br>Send a response to verifier |
 | [startDCAPIPresentation](start-d-c-a-p-i-presentation.md) | [release]<br>abstract fun [startDCAPIPresentation](start-d-c-a-p-i-presentation.md)(intent: [Intent](https://developer.android.com/reference/kotlin/android/content/Intent.html))<br>Starts the DCAPI presentation. This method is used to start the DCAPI presentation flow. |
 | [startProximityPresentation](start-proximity-presentation.md) | [release]<br>abstract fun [startProximityPresentation](start-proximity-presentation.md)()<br>Starts the proximity presentation. The QR code is available through the TransferEvent.QrEngagementReady event which is triggered almost immediately after calling this method. The wallet should display the QR code to the verifier in order to start the proximity presentation. |

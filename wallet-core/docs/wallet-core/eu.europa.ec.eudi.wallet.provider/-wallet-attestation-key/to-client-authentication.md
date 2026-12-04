@@ -3,4 +3,4 @@
 # toClientAuthentication
 
 [release]\
-suspend fun [WalletAttestationsProvider](../-wallet-attestations-provider/index.md).[toClientAuthentication](to-client-authentication.md)(): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;ClientAuthentication.AttestationBased&gt;
+fun [WalletInstanceAttestationProvider](../-wallet-instance-attestation-provider/index.md).[toClientAuthentication](to-client-authentication.md)(clientId: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)): [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html)&lt;ClientAuthentication.AttestationBased&gt;

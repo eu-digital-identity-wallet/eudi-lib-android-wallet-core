@@ -19,6 +19,7 @@ Transfer event
 | [IntentToSend](-intent-to-send/index.md) |
 | [Disconnected](-disconnected/index.md) |
 | [Error](-error/index.md) |
+| [Rejected](-rejected/index.md) |
 
 ## Types
 
@@ -33,5 +34,6 @@ Transfer event
 | [Listener](-listener/index.md) | [release]<br>fun interface [Listener](-listener/index.md)<br>Interface for transfer event listener |
 | [QrEngagementReady](-qr-engagement-ready/index.md) | [release]<br>data class [QrEngagementReady](-qr-engagement-ready/index.md)(val qrCode: [QrCode](../../eu.europa.ec.eudi.iso18013.transfer.engagement/-qr-code/index.md)) : [TransferEvent](index.md)<br>Qr engagement ready event. This event is triggered when the QR code is ready to be displayed. |
 | [Redirect](-redirect/index.md) | [release]<br>data class [Redirect](-redirect/index.md)(val redirectUri: [URI](https://developer.android.com/reference/kotlin/java/net/URI.html)) : [TransferEvent](index.md)<br>Redirect event. This event is triggered when a redirect is needed. This event is to be used for implementation for the OpenId4VP protocol. |
+| [Rejected](-rejected/index.md) | [release]<br>data class [Rejected](-rejected/index.md)(val redirectUri: [URI](https://developer.android.com/reference/kotlin/java/net/URI.html)?) : [TransferEvent](index.md)<br>Rejected event. This event is triggered when the verifier rejects the response. This event is to be used for implementation of the OpenId4VP protocol. |
 | [RequestReceived](-request-received/index.md) | [release]<br>data class [RequestReceived](-request-received/index.md)(val processedRequest: [RequestProcessor.ProcessedRequest](../../eu.europa.ec.eudi.iso18013.transfer.response/-request-processor/-processed-request/index.md), val request: [Request](../../eu.europa.ec.eudi.iso18013.transfer.response/-request/index.md)) : [TransferEvent](index.md)<br>Request received event. This event is triggered when the request is received. |
 | [ResponseSent](-response-sent/index.md) | [release]<br>data object [ResponseSent](-response-sent/index.md) : [TransferEvent](index.md)<br>Response sent event. This event is triggered when the response is sent. |

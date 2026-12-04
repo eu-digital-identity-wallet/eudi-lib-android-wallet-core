@@ -7,7 +7,7 @@ suspend fun [keyAgreementConsumingCredential](key-agreement-consuming-credential
 
 Performs key agreement with a document credential and applies the credential policy.
 
-This method finds a valid credential, uses it to establish a shared secret with the provided public key, and then applies the document's credential policy to the used credential. This implementation follows the document's credential policy: for OneTimeUse, the credential is deleted after use, and for RotateUse, the credential's usage count is incremented.
+This method finds a valid credential, uses it to establish a shared secret with the provided public key, and then applies the document's credential policy to the used credential. This implementation follows the document's credential policy: for OnceOnly, the credential is deleted after use, and for RotatingBatch, the credential's usage count is incremented.
 
 #### Return
 

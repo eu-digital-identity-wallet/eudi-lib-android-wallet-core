@@ -3,4 +3,4 @@
 # dcapiRegistration
 
 [release]\
-var [dcapiRegistration](dcapi-registration.md): [DCAPIRegistration](../../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-registration/index.md)?
+var [dcapiRegistration](dcapi-registration.md): [DCAPIRegistration](../../../eu.europa.ec.eudi.wallet.dcapi.registration/-d-c-a-p-i-registration/index.md)?

@@ -6,6 +6,8 @@ class [Builder](index.md)(context: [Context](https://developer.android.com/refer
 
 Builder to create an instance of [OpenId4VciManager](../index.md)
 
+A manager created with this builder does not use signed issuer metadata, does not verify the issuer against trusted lists, and does not validate the issuer's registration certificate. To apply the issuer trust settings of [eu.europa.ec.eudi.wallet.EudiWalletConfig](../../../eu.europa.ec.eudi.wallet/-eudi-wallet-config/index.md), use [eu.europa.ec.eudi.wallet.EudiWallet.createOpenId4VciManager](../../../eu.europa.ec.eudi.wallet/-eudi-wallet/create-open-id4-vci-manager.md).
+
 #### Parameters
 
 release
