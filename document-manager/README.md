@@ -58,7 +58,7 @@ file.
 ```kotlin
 dependencies {
     // EUDI Wallet Documents Manager library
-    implementation("eu.europa.ec.eudi:eudi-lib-android-wallet-document-manager:1.0.0")
+    implementation("eu.europa.ec.eudi:eudi-lib-android-wallet-document-manager:1.0.1-SNAPSHOT")
 
     // Optional: Use the multipaz-android library if you want to use the implementations for Storage and SecureArea
     // for Android devices, provided by the OpenWallet Foundation
