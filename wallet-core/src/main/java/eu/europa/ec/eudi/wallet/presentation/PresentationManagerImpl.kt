@@ -23,7 +23,10 @@ import androidx.credentials.provider.PendingIntentHandler
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.TransferManager
 import eu.europa.ec.eudi.iso18013.transfer.engagement.NfcEngagementService
+import eu.europa.ec.eudi.iso18013.transfer.response.Request
+import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.Response
+import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceRequest
 import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceResponse
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIManager
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIRequest
@@ -31,7 +34,10 @@ import eu.europa.ec.eudi.wallet.dcapi.DCAPIResponse
 import eu.europa.ec.eudi.wallet.presentation.SessionTerminationFlag.Companion.SEND_SESSION_TERMINATION_MESSAGE
 import eu.europa.ec.eudi.wallet.presentation.SessionTerminationFlag.Companion.USE_TRANSPORT_SPECIFIC_SESSION_TERMINATION
 import eu.europa.ec.eudi.wallet.transfer.openId4vp.OpenId4VpManager
+import eu.europa.ec.eudi.wallet.transfer.openId4vp.OpenId4VpRequest
 import eu.europa.ec.eudi.wallet.transfer.openId4vp.OpenId4VpResponse
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.annotations.VisibleForTesting
 
 /**
@@ -117,6 +123,24 @@ class PresentationManagerImpl @JvmOverloads constructor(
             else -> error("Unable to determine the presentation mode")
         }
     }
+
+    // The processors read the document and key stores with blocking calls.
+    override suspend fun reprocessRequest(request: Request): RequestProcessor.ProcessedRequest =
+        withContext(Dispatchers.IO) { reprocess(request) }
+
+    private suspend fun reprocess(request: Request): RequestProcessor.ProcessedRequest =
+        when {
+            request is OpenId4VpRequest && openId4vpManager != null ->
+                openId4vpManager.requestProcessor.process(request)
+
+            request is DeviceRequest -> transferManager.requestProcessor.process(request)
+
+            else -> RequestProcessor.ProcessedRequest.Failure(
+                UnsupportedOperationException(
+                    "Reprocessing ${request::class.simpleName} is not supported"
+                )
+            )
+        }
 
     override fun stopProximityPresentation(@SessionTerminationFlag flags: Int) {
         transferManager.stopPresentation(
