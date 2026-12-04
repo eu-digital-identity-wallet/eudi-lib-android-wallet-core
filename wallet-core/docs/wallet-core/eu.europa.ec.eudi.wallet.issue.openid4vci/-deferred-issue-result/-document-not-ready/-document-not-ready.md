@@ -3,4 +3,4 @@
 # DocumentNotReady
 
 [release]\
-constructor(document: DeferredDocument)
+constructor(document: DeferredDocument, interval: [Duration](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html)? = null)

@@ -1,0 +1,6 @@
+//[wallet-core](../../../../index.md)/[eu.europa.ec.eudi.wallet.transactionLogging.model](../../index.md)/[TransactionEntry](../index.md)/[CredentialIssuanceDetails](index.md)/[CredentialIssuanceDetails](-credential-issuance-details.md)
+
+# CredentialIssuanceDetails
+
+[release]\
+constructor(credentialNumberRequested: [Int](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html), credentialNumberIssued: [Int](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html), credentialIdentifier: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)&gt;, isUserTriggered: [Boolean](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html)? = null, interactingPartyName: [MultiLangString](../../-multi-lang-string/index.md)? = null, interactingPartyIdentifier: [QualifiedIdentifier](../../../eu.europa.ec.eudi.wallet.registration/-qualified-identifier/index.md)? = null, interactingPartyType: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)? = null, interactingPartyContact: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)&gt;? = null)

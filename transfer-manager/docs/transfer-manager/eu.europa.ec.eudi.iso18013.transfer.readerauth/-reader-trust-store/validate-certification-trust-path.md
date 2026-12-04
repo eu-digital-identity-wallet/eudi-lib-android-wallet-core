@@ -7,7 +7,7 @@ abstract fun [validateCertificationTrustPath](validate-certification-trust-path.
 
 This method validates that the given certificate chain is a valid chain that includes a document signer. Accepts a chain of certificates, starting with the document signer certificate, followed by any intermediate certificates up to the optional root certificate.
 
-The trust manager should be initialized with a set of trusted certificates. The chain is trusted if a trusted certificate can be found that has signed any certificate in the chain. The trusted certificate itself will be validated as well.
+The trust manager should be initialized with a set of trusted certificates. The chain is trusted if a trusted certificate can be found that has signed any certificate in the chain. A trusted certificate included in the chain is not validated itself.
 
 #### Return
 

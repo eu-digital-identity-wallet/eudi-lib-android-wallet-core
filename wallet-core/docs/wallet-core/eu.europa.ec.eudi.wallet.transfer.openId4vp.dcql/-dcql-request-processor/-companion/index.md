@@ -4,9 +4,3 @@
 
 [release]\
 object [Companion](index.md)
-
-## Functions
-
-| Name | Summary |
-|---|---|
-| [invoke](invoke.md) | [release]<br>operator fun [invoke](invoke.md)(documentManager: DocumentManager, readerTrustStore: ReaderTrustStore?): [DcqlRequestProcessor](../index.md) |

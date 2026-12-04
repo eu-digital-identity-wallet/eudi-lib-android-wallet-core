@@ -5,7 +5,7 @@
 [release]\
 open fun [getOrThrow](get-or-throw.md)(): [RequestProcessor.ProcessedRequest.Success](-success/index.md)
 
-Returns the processed request or throws the error
+Returns the processed request or throws the error.
 
 #### Return
 

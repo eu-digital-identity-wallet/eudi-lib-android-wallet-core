@@ -7,4 +7,4 @@ val [SUPPORTED_ENCRYPTION_ALGORITHMS](-s-u-p-p-o-r-t-e-d_-e-n-c-r-y-p-t-i-o-n_-a
 
 List of all supported encryption algorithms available for OpenID4VP configuration.
 
-This property provides convenient access to all enum entries, useful for default configurations or when all algorithms should be supported.
+This property provides convenient access to all enum entries.

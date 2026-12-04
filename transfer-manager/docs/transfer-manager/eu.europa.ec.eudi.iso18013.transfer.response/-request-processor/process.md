@@ -3,9 +3,9 @@
 # process
 
 [release]\
-abstract fun [process](process.md)(request: [Request](../-request/index.md)): [RequestProcessor.ProcessedRequest](-processed-request/index.md)
+abstract suspend fun [process](process.md)(request: [Request](../-request/index.md)): [RequestProcessor.ProcessedRequest](-processed-request/index.md)
 
-Processes the request
+Processes the request.
 
 #### Return
 

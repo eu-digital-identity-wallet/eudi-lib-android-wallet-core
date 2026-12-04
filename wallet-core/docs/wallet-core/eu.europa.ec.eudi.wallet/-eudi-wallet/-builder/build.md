@@ -28,9 +28,7 @@ The [EudiWallet](../index.md) instance will be created with the following defaul
 
 **Note**: The [EudiWalletConfig.documentsStoragePath](../../-eudi-wallet-config/documents-storage-path.md) is not set, the default storage path will be used which is the application's no backup files directory.
 
-**Note**: The [EudiWalletConfig.userAuthenticationRequired](../../-eudi-wallet-config/user-authentication-required.md) is set to true and the device is not secured with a PIN, pattern, or password, the configuration will be updated to set the user authentication required to false.
-
-**Note**: The [EudiWalletConfig.useStrongBoxForKeys](../../-eudi-wallet-config/use-strong-box-for-keys.md) is set to true and the device does not support StrongBox, the configuration will be updated to set the use StrongBox for keys to false.
+**Note**: With [KeyProtectionPolicy.Required](../../../eu.europa.ec.eudi.wallet.document/-key-protection-policy/-required/index.md) in [EudiWalletConfig.configureDocumentKeyCreation](../../-eudi-wallet-config/configure-document-key-creation.md), building fails with [KeyProtectionUnsupportedException](../../../eu.europa.ec.eudi.wallet.document/-key-protection-unsupported-exception/index.md) if the device is not secured with a PIN, pattern or password (user authentication) or does not support StrongBox. With [KeyProtectionPolicy.IfSupported](../../../eu.europa.ec.eudi.wallet.document/-key-protection-policy/-if-supported/index.md), the keys are created without the protection that the device does not support. The protections that apply are in [EudiWallet.keyProtectionState](../key-protection-state.md); the configuration is not changed.
 
 #### Return
 

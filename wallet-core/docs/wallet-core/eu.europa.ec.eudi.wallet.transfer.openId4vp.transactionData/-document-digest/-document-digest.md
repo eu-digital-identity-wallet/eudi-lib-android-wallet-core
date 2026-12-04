@@ -1,0 +1,6 @@
+//[wallet-core](../../../index.md)/[eu.europa.ec.eudi.wallet.transfer.openId4vp.transactionData](../index.md)/[DocumentDigest](index.md)/[DocumentDigest](-document-digest.md)
+
+# DocumentDigest
+
+[release]\
+constructor(label: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)? = null, hash: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), hashType: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) = HASH_TYPE_DTBSR, signedProperties: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[Attribute](../-attribute/index.md)&gt;? = null, circumstantialData: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)? = null, href: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)? = null, checksum: [Checksum](../-checksum/index.md)? = null, access: [AccessControlMethod](../-access-control-method/index.md)? = null)

@@ -5,7 +5,7 @@
 [release]\
 data class [DCAPIRequest](index.md)(val providerGetCredentialRequest: [ProviderGetCredentialRequest](https://developer.android.com/reference/kotlin/androidx/credentials/provider/ProviderGetCredentialRequest.html)) : Request
 
-Represents a request for the Digital Credential API (DCAPI).
+A request for the Digital Credential API (DCAPI).
 
 ## Constructors
 
@@ -17,4 +17,4 @@ Represents a request for the Digital Credential API (DCAPI).
 
 | Name | Summary |
 |---|---|
-| [providerGetCredentialRequest](provider-get-credential-request.md) | [release]<br>val [providerGetCredentialRequest](provider-get-credential-request.md): [ProviderGetCredentialRequest](https://developer.android.com/reference/kotlin/androidx/credentials/provider/ProviderGetCredentialRequest.html)<br>The DCAPI request. |
+| [providerGetCredentialRequest](provider-get-credential-request.md) | [release]<br>val [providerGetCredentialRequest](provider-get-credential-request.md): [ProviderGetCredentialRequest](https://developer.android.com/reference/kotlin/androidx/credentials/provider/ProviderGetCredentialRequest.html)<br>the underlying platform credential request. |

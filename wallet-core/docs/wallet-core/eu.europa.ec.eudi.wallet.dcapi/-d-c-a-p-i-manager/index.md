@@ -3,15 +3,17 @@
 # DCAPIManager
 
 [release]\
-class [DCAPIManager](index.md)(requestProcessor: RequestProcessor, var logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, var listenersExecutor: [Executor](https://developer.android.com/reference/kotlin/java/util/concurrent/Executor.html)? = null) : TransferEvent.Listenable, ReaderTrustStoreAware
+class [DCAPIManager](index.md)(isoMdocRequestProcessor: RequestProcessor, openId4VpRequestProcessor: RequestProcessor? = null, supportedProtocols: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[DCAPIProtocol](../-d-c-a-p-i-protocol/index.md)&gt;, var logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, var listenersExecutor: [Executor](https://developer.android.com/reference/kotlin/java/util/concurrent/Executor.html)? = null) : TransferEvent.Listenable
 
-[DCAPIManager](index.md) is responsible for managing requests and responses for the Digital Credential API (DCAPI). Currently, it supports the protocol `org-iso-mdoc` according to the ISO/IEC TS 18013-7:2025 Annex C.
+Manages requests and responses for the Digital Credential API (DCAPI).
+
+Each incoming request is routed to the processor for its protocol: ISO mdoc requests (ISO/IEC TS 18013-7:2025 Annex C) to isoMdocRequestProcessor, and OpenID4VP requests to openId4VpRequestProcessor when it is configured. A request for a protocol that is not in supportedProtocols is rejected.
 
 ## Constructors
 
 | | |
 |---|---|
-| [DCAPIManager](-d-c-a-p-i-manager.md) | [release]<br>constructor(requestProcessor: RequestProcessor, logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, listenersExecutor: [Executor](https://developer.android.com/reference/kotlin/java/util/concurrent/Executor.html)? = null) |
+| [DCAPIManager](-d-c-a-p-i-manager.md) | [release]<br>constructor(isoMdocRequestProcessor: RequestProcessor, openId4VpRequestProcessor: RequestProcessor? = null, supportedProtocols: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[DCAPIProtocol](../-d-c-a-p-i-protocol/index.md)&gt;, logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, listenersExecutor: [Executor](https://developer.android.com/reference/kotlin/java/util/concurrent/Executor.html)? = null) |
 
 ## Types
 
@@ -23,9 +25,8 @@ class [DCAPIManager](index.md)(requestProcessor: RequestProcessor, var logger: [
 
 | Name | Summary |
 |---|---|
-| [listenersExecutor](listeners-executor.md) | [release]<br>var [listenersExecutor](listeners-executor.md): [Executor](https://developer.android.com/reference/kotlin/java/util/concurrent/Executor.html)?<br>Optional executor for running listener callbacks. |
-| [logger](logger.md) | [release]<br>var [logger](logger.md): [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)?<br>Optional logger for logging events. |
-| [readerTrustStore](reader-trust-store.md) | [release]<br>open override var [readerTrustStore](reader-trust-store.md): ReaderTrustStore? |
+| [listenersExecutor](listeners-executor.md) | [release]<br>var [listenersExecutor](listeners-executor.md): [Executor](https://developer.android.com/reference/kotlin/java/util/concurrent/Executor.html)?<br>optional executor for running listener callbacks. |
+| [logger](logger.md) | [release]<br>var [logger](logger.md): [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)?<br>optional logger for logging events. |
 
 ## Functions
 

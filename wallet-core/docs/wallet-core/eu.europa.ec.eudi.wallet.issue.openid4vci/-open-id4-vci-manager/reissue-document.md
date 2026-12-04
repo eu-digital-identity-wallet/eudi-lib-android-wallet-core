@@ -7,7 +7,7 @@ abstract fun [reissueDocument](reissue-document.md)(documentId: DocumentId, allo
 
 Re-issue a previously issued document using stored authorization context.
 
-This method allows re-issuing a credential without requiring the user to go through the full authorization flow again. It uses the stored refresh token to obtain a new access token if needed, and issues a new credential with the same keys.
+This method allows re-issuing a credential without requiring the user to go through the full authorization flow again. It uses the stored refresh token to obtain a new access token if needed, and issues a new credential bound to new keys.
 
 **Prerequisites:**
 
@@ -23,9 +23,11 @@ This method allows re-issuing a credential without requiring the user to go thro
 - 
    Credential renewal/refresh before expiration
 - 
-   Updating credential data while maintaining the same keys
+   Updating credential data
 - 
    Re-issuing after credential revocation
+
+The document and its keys are deleted once the new document is stored. It is kept when the credential configuration no longer has the format of the document, for example another docType or vct: a [eu.europa.ec.eudi.wallet.issue.openid4vci.reissue.ReissuanceFormatMismatchException](../../eu.europa.ec.eudi.wallet.issue.openid4vci.reissue/-reissuance-format-mismatch-exception/index.md) is then delivered via [IssueEvent.Failure](../-issue-event/-failure/index.md), and no token and no credential is requested. It is also kept when the new credential is rejected, for example under [eu.europa.ec.eudi.wallet.trust.TrustPolicy.Action.ENFORCE](../../eu.europa.ec.eudi.wallet.trust/-trust-policy/-action/-e-n-f-o-r-c-e/index.md) when its issuer is not trusted. Under [eu.europa.ec.eudi.wallet.trust.TrustPolicy.Action.INFORM](../../eu.europa.ec.eudi.wallet.trust/-trust-policy/-action/-i-n-f-o-r-m/index.md), the new document replaces the document whatever the trust result.
 
 #### Parameters
 

@@ -10,9 +10,9 @@ The credential policy associated with this document.
 This property determines how credentials are managed after cryptographic operations:
 
 - 
-   [CreateDocumentSettings.CredentialPolicy.OneTimeUse](../-create-document-settings/-credential-policy/-one-time-use/index.md): The credential is deleted after use
+   [CreateDocumentSettings.CredentialPolicy.OnceOnly](../-create-document-settings/-credential-policy/-once-only/index.md): The credential is deleted after use
 - 
-   [CreateDocumentSettings.CredentialPolicy.RotateUse](../-create-document-settings/-credential-policy/-rotate-use/index.md): The credential's usage count is incremented after use
+   [CreateDocumentSettings.CredentialPolicy.RotatingBatch](../-create-document-settings/-credential-policy/-rotating-batch/index.md): The credential's usage count is incremented after use
 
 #### See also
 

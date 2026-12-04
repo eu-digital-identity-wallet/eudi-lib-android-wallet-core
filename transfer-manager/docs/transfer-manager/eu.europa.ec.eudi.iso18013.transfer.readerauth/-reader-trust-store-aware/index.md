@@ -2,7 +2,13 @@
 
 # ReaderTrustStoreAware
 
-interface [ReaderTrustStoreAware](index.md)
+interface [~~ReaderTrustStoreAware~~](index.md)---
+
+### Deprecated
+
+ReaderTrustStore is now embedded in ReaderAuthPolicy. Use ReaderAuthPolicy.readerTrustStore instead.
+
+---
 
 Interface that indicates that implementation are aware of a [ReaderTrustStore](../-reader-trust-store/index.md) that can be used to verify the authenticity of a reader.
 
@@ -11,13 +17,6 @@ Interface that indicates that implementation are aware of a [ReaderTrustStore](.
 | |
 |---|
 | [ReaderTrustStore](../-reader-trust-store/index.md) |
-
-#### Inheritors
-
-| |
-|---|
-| [TransferManagerImpl](../../eu.europa.ec.eudi.iso18013.transfer/-transfer-manager-impl/index.md) |
-| [DeviceRequestProcessor](../../eu.europa.ec.eudi.iso18013.transfer.response.device/-device-request-processor/index.md) |
 
 ## Properties
 

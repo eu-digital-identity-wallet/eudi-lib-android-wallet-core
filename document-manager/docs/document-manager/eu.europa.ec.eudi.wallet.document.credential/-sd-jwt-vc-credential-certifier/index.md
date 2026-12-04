@@ -12,7 +12,11 @@ Certifies SD-JWT VC credentials by parsing the SD-JWT, verifying the device publ
 This certifier enforces:
 
 - 
+   The issuer signature: the issuer-signed JWT verifies with the public key of the first certificate of its `x5c` header
+- 
    Valid SD-JWT VC structure (parseable by the SD-JWT library)
+- 
+   The `vct` claim is the vct of the document
 - 
    Presence of the `cnf` (confirmation) claim with a `jwk` key
 - 

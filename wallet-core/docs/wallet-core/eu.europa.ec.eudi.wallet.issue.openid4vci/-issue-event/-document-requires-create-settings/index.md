@@ -2,21 +2,33 @@
 
 # DocumentRequiresCreateSettings
 
-[release]\
-data class [DocumentRequiresCreateSettings](index.md)(val offeredDocument: [Offer.OfferedDocument](../../-offer/-offered-document/index.md), val resume: (createDocumentSettings: CreateDocumentSettings) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html), val cancel: (reason: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)?) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html)) : [IssueEvent](../index.md)
+sealed interface [DocumentRequiresCreateSettings](index.md) : [IssueEvent](../index.md)
 
-Issuing requires CreateDocumentSettings to create the document that will be issued for the offeredDocument.
+Issuing requires configuration to create the document that will be issued for the [offeredDocument](offered-document.md).
 
-## Constructors
+This is a sealed interface with two variants:
 
-| | |
+- 
+   [MandatoryReusePolicy](-mandatory-reuse-policy/index.md): The issuer advertises a credential reuse policy (ETSI TS 119 472-3). The credential policy and number of credentials are determined by the resolved policy. The wallet only needs to provide key-related settings (secure area identifier and key settings).
+- 
+   [OptionalReusePolicy](-optional-reuse-policy/index.md): No issuer reuse policy. The wallet has full control over CreateDocumentSettings, including credential policy and number of credentials.
+
+#### Inheritors
+
+| |
+|---|
+| [MandatoryReusePolicy](-mandatory-reuse-policy/index.md) |
+| [OptionalReusePolicy](-optional-reuse-policy/index.md) |
+
+## Types
+
+| Name | Summary |
 |---|---|
-| [DocumentRequiresCreateSettings](-document-requires-create-settings.md) | [release]<br>constructor(offeredDocument: [Offer.OfferedDocument](../../-offer/-offered-document/index.md), resume: (createDocumentSettings: CreateDocumentSettings) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html), cancel: (reason: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)?) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html)) |
+| [MandatoryReusePolicy](-mandatory-reuse-policy/index.md) | [release]<br>data class [MandatoryReusePolicy](-mandatory-reuse-policy/index.md)(val offeredDocument: [Offer.OfferedDocument](../../-offer/-offered-document/index.md), val resolvedReusePolicy: [ResolvedReusePolicy](../../-resolved-reuse-policy/index.md), val resume: (secureAreaIdentifier: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), createKeySettings: CreateKeySettings) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html), val cancel: (reason: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)?) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html)) : [IssueEvent.DocumentRequiresCreateSettings](index.md)<br>The issuer advertises a mandatory credential reuse policy (ETSI TS 119 472-3). Only key settings are needed — the credential policy is determined by the resolvedReusePolicy. |
+| [OptionalReusePolicy](-optional-reuse-policy/index.md) | [release]<br>data class [OptionalReusePolicy](-optional-reuse-policy/index.md)(val offeredDocument: [Offer.OfferedDocument](../../-offer/-offered-document/index.md), val resume: (createDocumentSettings: CreateDocumentSettings) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html), val cancel: (reason: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)?) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html)) : [IssueEvent.DocumentRequiresCreateSettings](index.md)<br>No issuer reuse policy. The caller has full control over CreateDocumentSettings. |
 
 ## Properties
 
 | Name | Summary |
 |---|---|
-| [cancel](cancel.md) | [release]<br>val [cancel](cancel.md): (reason: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)?) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html)<br>the callback to cancel the issuance with an optional reason |
-| [offeredDocument](offered-document.md) | [release]<br>val [offeredDocument](offered-document.md): [Offer.OfferedDocument](../../-offer/-offered-document/index.md)<br>the offered document |
-| [resume](resume.md) | [release]<br>val [resume](resume.md): (createDocumentSettings: CreateDocumentSettings) -&gt; [Unit](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html)<br>the callback to resume the issuance with the CreateDocumentSettings that will be used to create the document |
+| [offeredDocument](offered-document.md) | [release]<br>abstract val [offeredDocument](offered-document.md): [Offer.OfferedDocument](../../-offer/-offered-document/index.md)<br>the offered document |

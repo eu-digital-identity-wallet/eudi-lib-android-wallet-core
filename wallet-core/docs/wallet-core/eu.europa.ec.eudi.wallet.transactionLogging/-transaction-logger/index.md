@@ -5,12 +5,10 @@
 [release]\
 fun interface [TransactionLogger](index.md)
 
-A logger for transactions.
-
-Implementations of this interface should log transactions to some persistent storage. The storage can be a file, a database, or any other storage medium.
+Storage interface for transaction logs. The app implements this to save a [TransactionEntry](../../eu.europa.ec.eudi.wallet.transactionLogging.model/-transaction-entry/index.md) e.g. as database, file, etc.
 
 ## Functions
 
 | Name | Summary |
 |---|---|
-| [log](log.md) | [release]<br>abstract fun [log](log.md)(transaction: [TransactionLog](../-transaction-log/index.md))<br>Logs a transaction. |
+| [log](log.md) | [release]<br>abstract fun [log](log.md)(transaction: [TransactionEntry](../../eu.europa.ec.eudi.wallet.transactionLogging.model/-transaction-entry/index.md))<br>Saves one transaction-log entry. |
