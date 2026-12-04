@@ -3,7 +3,20 @@
 # configureReaderAuthPolicy
 
 [release]\
-fun [configureReaderAuthPolicy](configure-reader-auth-policy.md)(readerAuthPolicy: ReaderAuthPolicy): [EudiWalletConfig](index.md)
+fun [~~configureReaderAuthPolicy~~](configure-reader-auth-policy.md)(readerAuthPolicy: ReaderAuthPolicy): [EudiWalletConfig](index.md)
+
+---
+
+### Deprecated
+
+Use configureReaderAuthentication { ... } instead.
+
+#### Replace with
+
+```kotlin
+configureReaderAuthentication { /* set enforcement via doNotEnforce(), enforceIfPresent(), or alwaysRequire() */ }
+```
+---
 
 Configure the reader authentication enforcement policy. This policy controls how reader authentication results affect document disclosure during proximity and DCAPI presentations.
 
@@ -28,4 +41,4 @@ release
 | |
 |---|
 | ReaderAuthPolicy |
-| [configureReaderTrustStore](configure-reader-trust-store.md) |
+| [configureReaderAuthentication](configure-reader-authentication.md) |

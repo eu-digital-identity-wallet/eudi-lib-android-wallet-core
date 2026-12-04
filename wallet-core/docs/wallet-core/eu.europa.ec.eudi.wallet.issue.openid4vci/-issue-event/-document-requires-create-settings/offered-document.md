@@ -3,4 +3,4 @@
 # offeredDocument
 
 [release]\
-val [offeredDocument](offered-document.md): [Offer.OfferedDocument](../../-offer/-offered-document/index.md)
+abstract val [offeredDocument](offered-document.md): [Offer.OfferedDocument](../../-offer/-offered-document/index.md)

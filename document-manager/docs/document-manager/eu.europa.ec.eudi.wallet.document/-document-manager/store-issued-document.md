@@ -7,7 +7,7 @@ abstract fun [storeIssuedDocument](store-issued-document.md)(unsignedDocument: [
 
 Stores a document that has completed the issuance process with an issuer.
 
-This method finalizes the document issuance process by storing the document along with the issuer-provided credentials. It completes the document lifecycle from unsigned to fully issued status. The document becomes ready for use in verification scenarios.
+This method finalizes the document issuance process by storing the document along with the issuer-provided credentials. It completes the document lifecycle from unsigned to fully issued status. The document becomes ready for use in verification scenarios. The document will only be stored if it's managed by this DocumentManager instance.
 
 The method performs the following key operations:
 

@@ -3,4 +3,4 @@
 # Offer
 
 [release]\
-constructor(credentialOffer: CredentialOffer)
+constructor(credentialOffer: CredentialOffer, issuerRegistration: [RegistrationCertificateResult](../../eu.europa.ec.eudi.wallet.registration/-registration-certificate-result/index.md)? = null)

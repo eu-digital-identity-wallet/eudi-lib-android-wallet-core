@@ -1,0 +1,6 @@
+//[wallet-core](../../../index.md)/[eu.europa.ec.eudi.wallet.trust](../index.md)/[EtsiTrustConfig](index.md)/[EtsiTrustConfig](-etsi-trust-config.md)
+
+# EtsiTrustConfig
+
+[release]\
+constructor(loteLocations: SupportedLists&lt;Uri&gt;, classifications: AttestationClassifications, fileCacheExpiration: [Duration](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html) = DEFAULT_FILE_CACHE_EXPIRATION, cacheTtl: [Duration](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html) = DEFAULT_CACHE_TTL, relaxCertificateProfiles: [Boolean](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html) = false, pkixRevocationPolicy: [PkixRevocationPolicy](../-pkix-revocation-policy/index.md) = PkixRevocationPolicy.CRLPriority, customJwtSignatureVerifier: VerifyJwtSignature? = null, loteConstraints: LoadLoTEAndPointers.Constraints = LoadLoTEAndPointers.Constraints.DoNotLoadOtherPointers, loteSignerTrustAnchors: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[X509Certificate](https://developer.android.com/reference/kotlin/java/security/cert/X509Certificate.html)&gt; = emptyList())

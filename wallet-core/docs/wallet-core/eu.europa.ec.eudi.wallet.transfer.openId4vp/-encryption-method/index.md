@@ -15,16 +15,12 @@ This enum defines the supported symmetric encryption methods used for protecting
 - 
    **AES-GCM**: Authenticated encryption modes (A128GCM, A192GCM, A256GCM)
 - 
-   **Deprecated**: Legacy methods for backward compatibility
-- 
    **XC20P**: ChaCha20-Poly1305 authenticated encryption
 
 ## Security Recommendations:
 
 - 
    Prefer GCM modes for new implementations due to better performance and security
-- 
-   Avoid deprecated methods unless required for backward compatibility
 - 
    XC20P provides good security with different performance characteristics than AES
 
@@ -48,8 +44,6 @@ This enum defines the supported symmetric encryption methods used for protecting
 | [A128GCM](-a128-g-c-m/index.md) | [release]<br>[A128GCM](-a128-g-c-m/index.md)<br>AES-128 in Galois/Counter Mode (authenticated encryption) |
 | [A192GCM](-a192-g-c-m/index.md) | [release]<br>[A192GCM](-a192-g-c-m/index.md)<br>AES-192 in Galois/Counter Mode (authenticated encryption) |
 | [A256GCM](-a256-g-c-m/index.md) | [release]<br>[A256GCM](-a256-g-c-m/index.md)<br>AES-256 in Galois/Counter Mode (authenticated encryption) |
-| [A128CBC_HS256_DEPRECATED](-a128-c-b-c_-h-s256_-d-e-p-r-e-c-a-t-e-d/index.md) | [release]<br>[A128CBC_HS256_DEPRECATED](-a128-c-b-c_-h-s256_-d-e-p-r-e-c-a-t-e-d/index.md)<br>AES-128 in CBC mode with HMAC-SHA256 authentication (deprecated). |
-| [A256CBC_HS512_DEPRECATED](-a256-c-b-c_-h-s512_-d-e-p-r-e-c-a-t-e-d/index.md) | [release]<br>[A256CBC_HS512_DEPRECATED](-a256-c-b-c_-h-s512_-d-e-p-r-e-c-a-t-e-d/index.md)<br>AES-256 in CBC mode with HMAC-SHA512 authentication (deprecated). |
 | [XC20P](-x-c20-p/index.md) | [release]<br>[XC20P](-x-c20-p/index.md)<br>ChaCha20-Poly1305 authenticated encryption |
 
 ## Types
@@ -63,8 +57,8 @@ This enum defines the supported symmetric encryption methods used for protecting
 | Name | Summary |
 |---|---|
 | [entries](entries.md) | [release]<br>val [entries](entries.md): [EnumEntries](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.enums/-enum-entries/index.html)&lt;[EncryptionMethod](index.md)&gt;<br>Returns a representation of an immutable list of all enum entries, in the order they're declared. |
-| [name](-x-c20-p/index.md#-372974862%2FProperties%2F-946843593) | [release]<br>val [name](-x-c20-p/index.md#-372974862%2FProperties%2F-946843593): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
-| [ordinal](-x-c20-p/index.md#-739389684%2FProperties%2F-946843593) | [release]<br>val [ordinal](-x-c20-p/index.md#-739389684%2FProperties%2F-946843593): [Int](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html) |
+| [name](../../eu.europa.ec.eudi.wallet.trust/-trust-policy/-action/-i-n-f-o-r-m/index.md#-372974862%2FProperties%2F-946843593) | [release]<br>val [name](../../eu.europa.ec.eudi.wallet.trust/-trust-policy/-action/-i-n-f-o-r-m/index.md#-372974862%2FProperties%2F-946843593): [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html) |
+| [ordinal](../../eu.europa.ec.eudi.wallet.trust/-trust-policy/-action/-i-n-f-o-r-m/index.md#-739389684%2FProperties%2F-946843593) | [release]<br>val [ordinal](../../eu.europa.ec.eudi.wallet.trust/-trust-policy/-action/-i-n-f-o-r-m/index.md#-739389684%2FProperties%2F-946843593): [Int](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html) |
 
 ## Functions
 

@@ -18,8 +18,6 @@ The suspended [authorize](authorize.md) coroutine will receive:
 - 
    A failed [Result](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-result/index.html) with [IllegalArgumentException](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-argument-exception/index.html) if the server state parameter ('state') is missing from the URI
 
-If no authorization is currently in progress (e.g. duplicate deep link delivery), this method logs a warning and returns without effect.
-
 #### Parameters
 
 release
@@ -33,3 +31,9 @@ release
 | |
 |---|
 | [authorize](authorize.md) |
+
+#### Throws
+
+| | |
+|---|---|
+| [IllegalStateException](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-state-exception/index.html) | if no authorization is in progress |

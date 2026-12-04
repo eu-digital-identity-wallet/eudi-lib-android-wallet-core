@@ -24,7 +24,6 @@ Implementation of the [PresentationManager](../-presentation-manager/index.md) i
 | Name | Summary |
 |---|---|
 | [nfcEngagementServiceClass](nfc-engagement-service-class.md) | [release]<br>open override val [nfcEngagementServiceClass](nfc-engagement-service-class.md): [Class](https://developer.android.com/reference/kotlin/java/lang/Class.html)&lt;out NfcEngagementService&gt;?<br>the NFC engagement service class |
-| [readerTrustStore](reader-trust-store.md) | [release]<br>open override var [readerTrustStore](reader-trust-store.md): ReaderTrustStore?<br>the reader trust store |
 
 ## Functions
 

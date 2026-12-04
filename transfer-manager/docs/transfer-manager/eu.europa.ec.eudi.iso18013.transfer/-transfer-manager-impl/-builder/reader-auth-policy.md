@@ -5,7 +5,7 @@
 [release]\
 fun [readerAuthPolicy](reader-auth-policy.md)(readerAuthPolicy: [ReaderAuthPolicy](../../../eu.europa.ec.eudi.iso18013.transfer.response/-reader-auth-policy/index.md)): [TransferManagerImpl.Builder](index.md)
 
-Policy for enforcing reader authentication results during response generation. Default is [ReaderAuthPolicy.EnforceIfPresent](../../../eu.europa.ec.eudi.iso18013.transfer.response/-reader-auth-policy/-enforce-if-present/index.md).
+Policy for enforcing reader authentication results during response generation. The trust store is embedded in the policy.
 
 #### Parameters
 
@@ -16,4 +16,4 @@ release
 | readerAuthPolicy | the reader authentication policy |
 
 [release]\
-var [readerAuthPolicy](reader-auth-policy.md): [ReaderAuthPolicy](../../../eu.europa.ec.eudi.iso18013.transfer.response/-reader-auth-policy/index.md)
+lateinit var [readerAuthPolicy](reader-auth-policy.md): [ReaderAuthPolicy](../../../eu.europa.ec.eudi.iso18013.transfer.response/-reader-auth-policy/index.md)

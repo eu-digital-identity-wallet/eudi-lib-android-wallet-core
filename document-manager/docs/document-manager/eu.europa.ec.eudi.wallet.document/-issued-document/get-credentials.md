@@ -16,9 +16,9 @@ This method filters the document's credentials based on several criteria:
 - 
    Only credentials that belong to the current document manager
 - 
-   For OneTimeUse policy, only credentials that haven't been used (usageCount == 0)
+   For OnceOnly policy, only credentials that haven't been used (usageCount == 0)
 - 
-   For RotateUse policy, all credentials regardless of usage count
+   For RotatingBatch policy, all credentials regardless of usage count
 
 **Note:** This method does **not** filter by temporal validity (`validFrom`/`validUntil`). The returned list may include credentials that are expired or not yet valid. Use [findCredential](find-credential.md) to obtain a credential that is valid at a specific point in time.
 

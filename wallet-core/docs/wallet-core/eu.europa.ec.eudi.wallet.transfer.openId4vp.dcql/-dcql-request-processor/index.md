@@ -3,24 +3,24 @@
 # DcqlRequestProcessor
 
 [release]\
-class [DcqlRequestProcessor](index.md)(documentManager: DocumentManager, var openid4VpX509CertificateTrust: [OpenId4VpReaderTrust](../../eu.europa.ec.eudi.wallet.transfer.openId4vp/-open-id4-vp-reader-trust/index.md)) : RequestProcessor, ReaderTrustStoreAware
+class [DcqlRequestProcessor](index.md)(documentManager: DocumentManager, readerTrustStore: ReaderTrustStore?, readerAuthPolicy: ReaderAuthPolicy, logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, transactionDataTypes: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[TransactionDataType](../../eu.europa.ec.eudi.wallet.transfer.openId4vp/-transaction-data-type/index.md)&gt; = emptyList()) : RequestProcessor
 
-Processes OpenID4VP requests using DCQL (Digital Credentials Query Language).
+Processes OpenID4VP requests that use DCQL (Digital Credentials Query Language).
 
-This processor validates and processes credential presentation requests using the DCQL format. It matches credential requirements against locally available documents in the wallet, handling multiple document formats:
+For each CredentialQuery the processor:
 
 - 
-   MSO mdoc (ISO 18013-5 mobile driving license format)
+   finds candidate IssuedDocuments matching the requested format and type;
 - 
-   SD-JWT VC (Selective Disclosure JSON Web Token Verifiable Credentials)
-
-The processor verifies the request validity, extracts the required credentials, and matches them with documents in the wallet that satisfy the requirements.
+   resolves the claims to disclose per the query's `claims` and `claim_sets` rules     (DCQL §6.4.1 first-match semantics over `claim_sets`);
+- 
+   hands the resulting matches to CredentialSetsMatcher which applies     `credential_sets` rules and produces the CredentialQueryResult tree consumed     by [ProcessedDcqlRequest](../-processed-dcql-request/index.md) for the presentation step.
 
 ## Constructors
 
 | | |
 |---|---|
-| [DcqlRequestProcessor](-dcql-request-processor.md) | [release]<br>constructor(documentManager: DocumentManager, openid4VpX509CertificateTrust: [OpenId4VpReaderTrust](../../eu.europa.ec.eudi.wallet.transfer.openId4vp/-open-id4-vp-reader-trust/index.md)) |
+| [DcqlRequestProcessor](-dcql-request-processor.md) | [release]<br>constructor(documentManager: DocumentManager, readerTrustStore: ReaderTrustStore?, readerAuthPolicy: ReaderAuthPolicy, logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, transactionDataTypes: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[TransactionDataType](../../eu.europa.ec.eudi.wallet.transfer.openId4vp/-transaction-data-type/index.md)&gt; = emptyList()) |
 
 ## Types
 
@@ -28,15 +28,8 @@ The processor verifies the request validity, extracts the required credentials, 
 |---|---|
 | [Companion](-companion/index.md) | [release]<br>object [Companion](-companion/index.md) |
 
-## Properties
-
-| Name | Summary |
-|---|---|
-| [openid4VpX509CertificateTrust](openid4-vp-x509-certificate-trust.md) | [release]<br>var [openid4VpX509CertificateTrust](openid4-vp-x509-certificate-trust.md): [OpenId4VpReaderTrust](../../eu.europa.ec.eudi.wallet.transfer.openId4vp/-open-id4-vp-reader-trust/index.md)<br>Verifies trust in the reader's certificate for secure exchange |
-| [readerTrustStore](reader-trust-store.md) | [release]<br>open override var [readerTrustStore](reader-trust-store.md): ReaderTrustStore?<br>The trust store used for verifying reader certificates. |
-
 ## Functions
 
 | Name | Summary |
 |---|---|
-| [process](process.md) | [release]<br>open override fun [process](process.md)(request: Request): RequestProcessor.ProcessedRequest<br>Processes an OpenID4VP request containing DCQL queries. |
+| [process](process.md) | [release]<br>open suspend override fun [process](process.md)(request: Request): RequestProcessor.ProcessedRequest |

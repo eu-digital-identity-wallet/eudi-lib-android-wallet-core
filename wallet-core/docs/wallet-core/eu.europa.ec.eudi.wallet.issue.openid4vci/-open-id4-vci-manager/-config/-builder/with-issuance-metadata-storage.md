@@ -12,7 +12,7 @@ When configured, the library will automatically store metadata after successful 
 The metadata includes:
 
 - 
-   Access token and refresh token
+   Access token and refresh token, stored encrypted with a key in the Android Keystore
 - 
    Token endpoint and credential endpoint URLs
 - 

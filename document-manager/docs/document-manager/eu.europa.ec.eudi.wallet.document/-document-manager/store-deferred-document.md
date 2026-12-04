@@ -7,7 +7,7 @@ abstract fun [storeDeferredDocument](store-deferred-document.md)(unsignedDocumen
 
 Stores an unsigned document for deferred issuance processing.
 
-This method is used when the document issuance process cannot be completed immediately and requires additional steps or time to complete. It stores the unsigned document  along with additional data needed to resume and complete the issuance process later.
+This method is used when the document issuance process cannot be completed immediately and requires additional steps or time to complete. It stores the unsigned document  along with additional data needed to resume and complete the issuance process later. The document will only be stored if it's managed by this DocumentManager instance.
 
 Deferred issuance is useful in scenarios where:
 

@@ -5,7 +5,7 @@
 [release]\
 abstract suspend fun [getWalletAttestationKey](get-wallet-attestation-key.md)(keyAlias: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)): [WalletAttestationKey](../-wallet-attestation-key/index.md)?
 
-Retrieves the existing Wallet Attestation Key for the specified Authorization Server URL. If no key exists for the given Authorization Server, it returns null.
+Retrieves the existing Wallet Attestation Key with the given alias, as found in the [WalletAttestationKey.keyInfo](../-wallet-attestation-key/key-info.md) of a key returned by [getOrCreateWalletAttestationKey](get-or-create-wallet-attestation-key.md).
 
 #### Return
 
@@ -17,4 +17,4 @@ release
 
 | | |
 |---|---|
-| keyAlias | The URL of the Authorization Server. |
+| keyAlias | The alias of the key. |

@@ -13,8 +13,8 @@ release
 
 | | |
 |---|---|
+| verifySignature | a function to verify the JWT status list token signature |
 | ktorHttpClientFactory | a factory function to create an HttpClient |
-| verifySignature | a function to verify the status list token signature |
 | allowedClockSkew | the allowed clock skew for the verification |
 
 [release]\
