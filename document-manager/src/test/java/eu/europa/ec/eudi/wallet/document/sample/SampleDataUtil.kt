@@ -15,22 +15,31 @@
  */
 package eu.europa.ec.eudi.wallet.document.sample
 
-import COSE.AlgorithmID.ECDSA_256
-import COSE.HeaderKeys.Algorithm
-import COSE.OneKey
-import COSE.Sign1Message
 import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.wallet.document.internal.getEmbeddedCBORObject
 import eu.europa.ec.eudi.wallet.document.internal.withTag24
+import kotlinx.coroutines.runBlocking
+import org.bouncycastle.jce.ECNamedCurveTable
 import org.bouncycastle.jce.provider.BouncyCastleProvider
+import org.bouncycastle.jce.spec.ECPublicKeySpec
 import org.bouncycastle.util.io.pem.PemReader
+import org.multipaz.cbor.Bstr
+import org.multipaz.cbor.Cbor
+import org.multipaz.cose.Cose
+import org.multipaz.cose.toCoseLabel
+import org.multipaz.crypto.Algorithm
+import org.multipaz.crypto.AsymmetricKey
+import org.multipaz.crypto.EcCurve
+import org.multipaz.crypto.EcPrivateKey
 import org.multipaz.crypto.EcPublicKey
+import org.multipaz.crypto.toEcPrivateKey
 import org.multipaz.mdoc.mso.MobileSecurityObjectGenerator
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.security.interfaces.ECPrivateKey
 import java.security.spec.PKCS8EncodedKeySpec
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -80,8 +89,15 @@ val issuerCertificate: X509Certificate = PemReader(SAMPLE_ISSUER_DS.reader())
             .generateCertificate(certificateBytes.inputStream())
     } as X509Certificate
 
-val PrivateKey.oneKey
-    get() = OneKey(null, this)
+/** This P-256 private key as a Multipaz key, with its public key derived from it. */
+val PrivateKey.ecPrivateKey: EcPrivateKey
+    get() {
+        val spec = ECNamedCurveTable.getParameterSpec("secp256r1")
+        val publicPoint = spec.g.multiply((this as ECPrivateKey).s).normalize()
+        val publicKey = KeyFactory.getInstance("EC", bc)
+            .generatePublic(ECPublicKeySpec(publicPoint, spec))
+        return toEcPrivateKey(publicKey, EcCurve.P256)
+    }
 
 fun generateMso(
     digestAlg: String,
@@ -117,12 +133,18 @@ fun calculateDigests(
     }
 }
 
-fun signMso(mso: ByteArray, signingKey: PrivateKey = issuerPrivateKey) = Sign1Message(false, true).apply {
-    protectedAttributes.Add(Algorithm.AsCBOR(), ECDSA_256.AsCBOR())
-    unprotectedAttributes.Add(33L, issuerCertificate.encoded)
-    SetContent(mso.withTag24())
-    sign(signingKey.oneKey)
-}.EncodeToCBORObject()
+fun signMso(mso: ByteArray, signingKey: PrivateKey = issuerPrivateKey): CBORObject = runBlocking {
+    val issuerAuth = Cose.coseSign1Sign(
+        signingKey = AsymmetricKey.AnonymousExplicit(signingKey.ecPrivateKey, Algorithm.ES256),
+        message = mso.withTag24(),
+        includeMessageInPayload = true,
+        protectedHeaders = emptyMap(),
+        unprotectedHeaders = mapOf(
+            Cose.COSE_LABEL_X5CHAIN.toCoseLabel to Bstr(issuerCertificate.encoded)
+        ),
+    )
+    CBORObject.DecodeFromBytes(Cbor.encode(issuerAuth.toDataItem()))
+}
 
 fun generateData(
     issuerNameSpaces: CBORObject,
