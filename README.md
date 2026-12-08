@@ -1360,8 +1360,9 @@ The available revocation policies are:
 **Bounding the validation time**: by default, the validation against trusted certificates is not
 bounded in time. `revocationCheckTimeout`, next to the revocation policy in
 `configureReaderAuthentication` and as a parameter of `configureWrpRegistrationTrust` and
-`configureIssuerRegistrationTrust`, bounds each validation of that trust store. When the bound is
-exceeded, the validation fails, except under `RevocationPolicy.SoftFail` without a `CrlSource`:
+`configureIssuerRegistrationTrust`, bounds each validation of that trust store. At most four such
+validations run at once, across all trust stores; the others wait within their bound. When the bound
+is exceeded, the validation fails, except under `RevocationPolicy.SoftFail` without a `CrlSource`:
 there, the path is validated without revocation checking and, if valid, accepted, logged at debug
 level. It does not apply to `configureEtsiTrust`.
 
