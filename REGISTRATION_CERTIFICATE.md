@@ -156,6 +156,14 @@ fun configureIssuerRegistrationTrust(
     trustedStatusListCertificates: List<X509Certificate> = trustedCertificates,
     revocationPolicy: RevocationPolicy = RevocationPolicy.HardFail
 ): EudiWalletConfig
+
+// both methods also have an overload with an upper bound for each validation
+fun configureWrpRegistrationTrust(
+    trustedCertificates: List<X509Certificate>,
+    trustedStatusListCertificates: List<X509Certificate> = trustedCertificates,
+    revocationPolicy: RevocationPolicy = RevocationPolicy.HardFail,
+    revocationCheckTimeout: Duration?
+): EudiWalletConfig
 ```
 
 | Parameter | Meaning |
@@ -163,6 +171,7 @@ fun configureIssuerRegistrationTrust(
 | `trustedCertificates` | The trust anchors for the certificate's signer chain: the CA certificates of the registration-certificate provider. |
 | `trustedStatusListCertificates` | The trust anchors for the status-list token's signer chain. Defaults to `trustedCertificates`; set it when the status lists are signed under a different certificate authority, otherwise their revocation status cannot be confirmed and the result is `REVOCATION_STATUS_UNKNOWN`. |
 | `revocationPolicy` | Revocation checking of both chains. `HardFail` (default): the validation fails when a certificate is revoked or its revocation status cannot be determined, for example when it names no CRL distribution point or its CRL cannot be retrieved. `SoftFail`: the validation fails when a certificate is revoked; a failure to retrieve the revocation information, for example an unreachable CRL, is tolerated. `NoCheck`: no revocation checking. |
+| `revocationCheckTimeout` | Only in the overload that takes it: the upper bound for each validation of a signer chain, or `null` for no bound; see the [README](README.md#reader-authentication-with-trusted-lists). |
 
 Neither list may be empty (`IllegalArgumentException`). The chains are validated with PKIX against the
 given certificates as trust anchors.

@@ -26,26 +26,32 @@ import kotlin.time.Duration
 private const val CRL_CACHE_DIRECTORY = "eudi-crl"
 
 /**
- * A [CrlCache] kept in the app's cache directory, so that the CRLs survive a restart. The CRLs are
- * encrypted with a key in the Android Keystore, see [EncryptedCrlStore].
+ * A [CrlCache] that keeps the CRLs in the app's cache directory, encrypted with a key in the Android
+ * Keystore, so that they survive a restart. Android may clear the cache directory; the CRLs are then
+ * downloaded again.
  *
- * Create one and hand it to [eu.europa.ec.eudi.wallet.EudiWalletConfig.configureCrlCache].
+ * Hand it to [eu.europa.ec.eudi.wallet.EudiWalletConfig.configureCrlSource].
  *
  * @param context the context whose cache directory keeps the CRLs
- * @param refreshInterval how long a CRL is used before it is downloaded again, must be positive
- * @param httpClientFactory the Ktor client that downloads the CRLs, or `null` for [java.net.HttpURLConnection].
- * It is called for every download and the client it returns is not closed, so it should return one
- * shared client that the caller owns and closes.
+ * @param refreshInterval how long a CRL is used before it is downloaded again; see [CrlCache]
+ * @param downloadTimeout the upper bound for one download; see [CrlCache]
+ * @param httpClientFactory creates the Ktor client that downloads the CRLs, or `null` to download them
+ * with [java.net.HttpURLConnection]. It is called once; the client is kept for the life of the cache
+ * and is never closed.
+ * @param errorLogger called for a failed download and for a failure of the store; see [CrlCache]
  */
-fun CrlCache.Companion.inCacheDirectory(
+fun CrlCache.Companion.withEncryptedStore(
     context: Context,
     refreshInterval: Duration = CrlCache.DEFAULT_REFRESH_INTERVAL,
+    downloadTimeout: Duration = CrlCache.DEFAULT_DOWNLOAD_TIMEOUT,
     httpClientFactory: (() -> HttpClient)? = null,
+    errorLogger: ((tag: String, message: String, cause: Throwable) -> Unit)? = null,
 ): CrlCache {
     val store = EncryptedCrlStore.inAndroidKeyStore(File(context.cacheDir, CRL_CACHE_DIRECTORY))
-    return if (httpClientFactory == null) {
-        CrlCache(store, refreshInterval)
+    val httpClient = httpClientFactory?.invoke()
+    return if (httpClient == null) {
+        CrlCache(store, refreshInterval, downloadTimeout, errorLogger)
     } else {
-        CrlCache(store, refreshInterval, fetch = ktorCrlDownload(httpClientFactory))
+        CrlCache(store, refreshInterval, downloadTimeout, errorLogger, fetch = ktorCrlDownload(httpClient, downloadTimeout))
     }
 }

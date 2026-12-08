@@ -35,7 +35,9 @@ enum class PkixRevocationPolicy {
     /**
      * Enables revocation checking with CRL only, no OCSP fallback, allowing the revocation
      * check to succeed if the CRL cannot be obtained because of a network error.
-     * A revoked certificate is still rejected.
+     * A revoked certificate is still rejected. With a CRL source
+     * ([EudiWalletConfig.configureCrlSource][eu.europa.ec.eudi.wallet.EudiWalletConfig.configureCrlSource]),
+     * only a missing CRL of the signer is tolerated, and a CA certificate without a CRL is rejected.
      *
      * Maps to: `PKIXRevocationChecker.Option.PREFER_CRLS + NO_FALLBACK + SOFT_FAIL`
      */

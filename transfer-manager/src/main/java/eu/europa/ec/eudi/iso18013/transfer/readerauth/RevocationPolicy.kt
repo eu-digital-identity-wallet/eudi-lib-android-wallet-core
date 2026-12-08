@@ -26,6 +26,11 @@ sealed interface RevocationPolicy {
     /** Validation fails if a certificate is revoked OR if the CRL cannot be retrieved (default). */
     data object HardFail : RevocationPolicy
 
-    /** Validation fails if a certificate is revoked, but tolerates CRL unavailability. */
+    /**
+     * Validation fails if a certificate is revoked, but tolerates CRL unavailability. With a
+     * [CrlSource], only a missing CRL of the signer is tolerated; see [validateCertificationPath].
+     * Without a source, a revocation check that exceeds the `revocationCheckTimeout` of
+     * [ReaderTrustStoreImpl] is tolerated as an unavailable CRL.
+     */
     data object SoftFail : RevocationPolicy
 }
