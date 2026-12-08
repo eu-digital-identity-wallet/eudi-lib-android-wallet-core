@@ -33,9 +33,10 @@ import java.security.cert.PKIXRevocationChecker
 import java.security.cert.TrustAnchor
 import java.security.cert.X509Certificate
 import java.util.Date
-import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration
@@ -45,10 +46,12 @@ import kotlin.time.Duration
  * download every CRL from its distribution point; see [CrlSource]
  * @param revocationCheckTimeout the upper bound for the validation of a trust path, or `null` (the
  * default) for no bound; must be positive. With a bound, the validation runs on a worker thread, which
- * also calls [crlSource] and [errorLogger]. When the bound is exceeded, the validation fails, except
- * under [RevocationPolicy.SoftFail] without a [crlSource], where a path that is valid without
+ * also calls [crlSource] and [errorLogger]. At most four such validations run at once, across all
+ * trust stores; the others wait within their bound. When the bound is exceeded, the validation fails,
+ * except under [RevocationPolicy.SoftFail] without a [crlSource], where a path that is valid without
  * revocation checking is accepted. A CRL download of the platform does not stop when the bound is
- * exceeded.
+ * exceeded, and keeps its worker busy until it ends; while four workers are busy, the validations of
+ * every trust store wait until their bound is exceeded.
  */
 class ReaderTrustStoreImpl(
     private val trustedCertificates: List<X509Certificate>,
@@ -132,17 +135,20 @@ class ReaderTrustStoreImpl(
      */
     private fun validatePathWithinTimeout(certificationPath: List<X509Certificate>): X509Certificate {
         val timeout = revocationCheckTimeout ?: return validatePath(certificationPath)
-        val task = validationExecutor.submit(Callable { validatePath(certificationPath) })
+        val task = FutureTask { validatePath(certificationPath) }
+        validationExecutor.execute(task)
         return try {
             task.get(timeout.inWholeNanoseconds, TimeUnit.NANOSECONDS)
         } catch (e: TimeoutException) {
             task.cancel(true)
+            validationExecutor.remove(task)
             if (crlSource != null || revocationPolicy !is RevocationPolicy.SoftFail) throw e
             // Under SoftFail without a source, a timeout is tolerated as an unavailable CRL.
             validateWithoutCrlSource(certificationPath, RevocationPolicy.NoCheck)
                 .also { errorLogger(TAG, "REVOCATION_CHECK_TIMEOUT_TOLERATED", e) }
         } catch (e: InterruptedException) {
             task.cancel(true)
+            validationExecutor.remove(task)
             Thread.currentThread().interrupt()
             throw e
         } catch (e: ExecutionException) {
@@ -219,8 +225,19 @@ class ReaderTrustStoreImpl(
             Log.d(tag, message, cause)
         }
 
-        private val validationExecutor = Executors.newCachedThreadPool { runnable ->
+        private const val MAX_VALIDATION_WORKERS = 4
+
+        // A validation that finds every worker busy waits in the queue, within its bound; it is removed
+        // from the queue when the bound is exceeded.
+        @get:JvmSynthetic
+        internal val validationExecutor = ThreadPoolExecutor(
+            MAX_VALIDATION_WORKERS,
+            MAX_VALIDATION_WORKERS,
+            60L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue<Runnable>(),
+        ) { runnable ->
             Thread(runnable, "ReaderTrustStore-validation").apply { isDaemon = true }
-        }
+        }.apply { allowCoreThreadTimeOut(true) }
     }
 }

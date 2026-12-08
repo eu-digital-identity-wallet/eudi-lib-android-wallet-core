@@ -572,9 +572,10 @@ val readerTrustStore = ReaderTrustStoreImpl(
 ```
 
 To bound the time of a validation, pass `revocationCheckTimeout`. The validation then runs on a
-worker thread. When the bound is exceeded, it fails, except under `SoftFail` without a `CrlSource`,
-where a path that is valid without revocation checking is accepted as with an unavailable CRL. See
-`ReaderTrustStoreImpl` for the details.
+worker thread; at most four validations run at once, across all trust stores, and the others wait
+within their bound. When the bound is exceeded, it fails, except under `SoftFail` without a
+`CrlSource`, where a path that is valid without revocation checking is accepted as with an
+unavailable CRL. See `ReaderTrustStoreImpl` for the details.
 
 ```kotlin
 val readerTrustStore = ReaderTrustStoreImpl(

@@ -21,6 +21,7 @@ import org.junit.Test
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -96,6 +97,30 @@ class RevocationCheckTimeoutTest {
         } finally {
             release.countDown()
         }
+    }
+
+    @Test
+    fun `at most four validations run at once, and the others wait within the bound`() {
+        val pki = CrlTestPki(server())
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val crls = listOf(pki.rootCrl(), pki.intermediateCrl())
+        val source = CrlSource { _, _, _ ->
+            calls.incrementAndGet()
+            while (runCatching { release.await() }.isFailure) continue
+            crls
+        }
+        val trustStore = pki.trustStore(RevocationPolicy.HardFail, source, TIMEOUT)
+        try {
+            repeat(6) { assertFalse(trustStore.validateCertificationTrustPath(pki.path)) }
+            assertEquals(4, calls.get())
+            assertEquals(List(6) { "CERTIFICATE_PATH_TIMEOUT" }, logs)
+            assertTrue(ReaderTrustStoreImpl.validationExecutor.queue.isEmpty())
+        } finally {
+            release.countDown()
+        }
+        assertTrue(pki.trustStore(RevocationPolicy.HardFail, source, 5.seconds).validateCertificationTrustPath(pki.path))
+        assertEquals(5, calls.get())
     }
 
     @Test
