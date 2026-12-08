@@ -149,6 +149,7 @@ private fun rejectIfListed(certPath: CertPath, issuer: X509Certificate, crls: Li
         if (crl.issuerX500Principal != signer.issuerX500Principal) continue
         if (runCatching { crl.verify(issuer.publicKey) }.isFailure) continue
         val entry = crl.getRevokedCertificate(signer) ?: continue
+        if (entry.revocationReason == CRLReason.REMOVE_FROM_CRL) continue
         if (!entry.revocationDate.before(Date.from(now))) continue
         val revoked = CertificateRevokedException(
             entry.revocationDate,
