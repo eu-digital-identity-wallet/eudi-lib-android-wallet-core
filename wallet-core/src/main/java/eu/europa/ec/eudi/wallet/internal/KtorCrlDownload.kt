@@ -30,17 +30,16 @@ import java.security.cert.X509CRL
 import kotlin.time.Duration
 
 /**
- * Downloads a CRL for a [CrlCache] with the client from [httpClientFactory], within [timeout].
- * The client is not closed: [httpClientFactory] hands out a client its caller owns.
+ * Downloads a CRL for a [CrlCache] with [httpClient], within [timeout]. The client is not closed.
  */
 @JvmSynthetic
 internal fun ktorCrlDownload(
-    httpClientFactory: () -> HttpClient,
+    httpClient: HttpClient,
     timeout: Duration = CrlCache.DEFAULT_DOWNLOAD_TIMEOUT,
 ): (URI) -> X509CRL = { uri ->
     runBlocking {
         withTimeout(timeout) {
-            val response = httpClientFactory().get(uri.toString())
+            val response = httpClient.get(uri.toString())
             if (response.status != HttpStatusCode.OK) {
                 throw IOException("HTTP ${response.status.value} from $uri")
             }

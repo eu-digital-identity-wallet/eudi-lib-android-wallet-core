@@ -16,30 +16,46 @@
 
 package eu.europa.ec.eudi.iso18013.transfer.readerauth
 
+import org.bouncycastle.asn1.x509.Extension
+import org.bouncycastle.asn1.x509.IssuingDistributionPoint
+import org.junit.After
 import org.junit.Test
 import java.io.IOException
 import java.net.URI
 import java.security.cert.X509CRL
+import java.security.cert.X509Certificate
 import java.time.Instant
-import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
 
 class CrlCacheTest {
 
+    private val server = CrlTestServer()
+    private val pki = CrlTestPki(server)
     private var now = Instant.now()
     private val downloads = mutableListOf<URI>()
     private var available = true
     private val failing = mutableSetOf<URI>()
     private val served = mutableMapOf<URI, X509CRL>()
-    private val first = URI("https://example.com/crl.pem")
-    private val mirror = URI("https://mirror.example.com/crl.pem")
+    private val first = URI("https://example.com/crl")
+    private val mirror = URI("https://mirror.example.com/crl")
+    private val crl = pki.intermediateCrl()
+    private val older = pki.intermediateCrl(thisUpdate = now - 1.days.toJavaDuration(), validity = 3.days.toJavaDuration())
+    private val signer = pki.signerWithDistributionPoints(first.toString())
+    private val signerWithTwo = pki.signerWithDistributionPoints(first.toString(), mirror.toString())
+
+    @After
+    fun close() = server.close()
 
     private class MemoryStore : CrlStore {
         val crls = ConcurrentHashMap<URI, CrlStore.StoredCrl>()
@@ -56,31 +72,36 @@ class CrlCacheTest {
         fetch = { uri ->
             downloads += uri
             if (!available || uri in failing) throw IOException("offline")
-            served[uri] ?: revokedCertificateCRL
+            served[uri] ?: crl
         },
     )
 
-    private fun CrlCache.crls(): List<X509CRL> = crlsFor(listOf(validCertificate))
+    /** The CRLs for [certificate], which the intermediate CA, the trust anchor here, issued. */
+    private fun CrlCache.crlsFor(certificate: X509Certificate = signer): List<X509CRL> =
+        crlsFor(listOf(certificate), pki.intermediate, listOf(pki.intermediate))
 
-    private fun CrlCache.crlsOfTwoDistributionPoints(): List<X509CRL> = crlsFor(listOf(certificateWithTwoDistributionPoints))
+    private fun after(duration: Duration) {
+        now += duration.toJavaDuration()
+    }
+
+    // The distribution points
 
     @Test
     fun `downloads the CRL of the distribution point`() {
-        assertEquals(listOf(revokedCertificateCRL), cache().crls())
+        assertEquals(listOf(crl), cache().crlsFor())
         assertEquals(listOf(first), downloads)
     }
 
     @Test
     fun `downloads only the first distribution point that serves a CRL`() {
-        assertEquals(listOf(revokedCertificateCRL), cache().crlsOfTwoDistributionPoints())
+        assertEquals(listOf(crl), cache().crlsFor(signerWithTwo))
         assertEquals(listOf(first), downloads)
     }
 
     @Test
     fun `falls through to the next distribution point when one fails`() {
         failing += first
-
-        assertEquals(listOf(revokedCertificateCRL), cache().crlsOfTwoDistributionPoints())
+        assertEquals(listOf(crl), cache().crlsFor(signerWithTwo))
         assertEquals(listOf(first, mirror), downloads)
     }
 
@@ -88,208 +109,244 @@ class CrlCacheTest {
     fun `a kept CRL of any distribution point spares the downloads`() {
         failing += first
         val cache = cache()
-        cache.crlsOfTwoDistributionPoints()
+        cache.crlsFor(signerWithTwo)
         downloads.clear()
-        now += 59.minutes.toJavaDuration()
+        after(59.minutes)
 
-        assertEquals(listOf(revokedCertificateCRL), cache.crlsOfTwoDistributionPoints())
+        assertEquals(listOf(crl), cache.crlsFor(signerWithTwo))
         assertEquals(emptyList(), downloads)
     }
 
     @Test
     fun `tries every distribution point before serving a previous CRL`() {
         val cache = cache()
-        cache.crlsOfTwoDistributionPoints()
+        cache.crlsFor(signerWithTwo)
         downloads.clear()
         available = false
-        now += 2.hours.toJavaDuration()
+        after(2.hours)
 
-        assertEquals(listOf(revokedCertificateCRL), cache.crlsOfTwoDistributionPoints())
+        assertEquals(listOf(crl), cache.crlsFor(signerWithTwo))
         assertEquals(listOf(first, mirror), downloads)
     }
 
     @Test
-    fun `certificates without a distribution point need no CRL`() {
-        assertEquals(emptyList(), cache().crlsFor(listOf(trustedCertificate)))
+    fun `a certificate without an HTTP or HTTPS distribution point gets no CRL and no download`() {
+        val cache = cache()
+        val ldap = "ldap://ldap.example.com/cn=Test%20Intermediate%20CA?certificateRevocationList"
+
+        assertEquals(emptyList(), cache.crlsFor(pki.signerWithDistributionPoints()))
+        assertEquals(emptyList(), cache.crlsFor(pki.signerWithDistributionPoints(ldap)))
         assertEquals(emptyList(), downloads)
     }
 
     @Test
+    fun `a malformed distribution point does not hide the others`() {
+        assertEquals(listOf(crl), cache().crlsFor(pki.signerWithDistributionPoints("https://exa mple.com/crl", first.toString())))
+        assertEquals(listOf(first), downloads)
+    }
+
+    @Test
+    fun `the issuer of a certificate is the next one in the path, and the trust anchor for the last one`() {
+        val rootCrl = pki.rootCrl()
+        served[URI(server.url("root.crl"))] = rootCrl
+
+        assertEquals(listOf(crl, rootCrl), cache().crlsFor(pki.path, pki.root, listOf(pki.root)))
+    }
+
+    // The refresh
+
+    @Test
     fun `reuses the CRL within the refresh interval`() {
         val cache = cache()
-        cache.crls()
-        now += 59.minutes.toJavaDuration()
+        cache.crlsFor()
+        after(59.minutes)
 
-        assertEquals(listOf(revokedCertificateCRL), cache.crls())
+        assertEquals(listOf(crl), cache.crlsFor())
         assertEquals(1, downloads.size)
     }
 
     @Test
     fun `downloads the CRL again after the refresh interval`() {
         val cache = cache()
-        cache.crls()
-        now += 1.hours.toJavaDuration()
+        cache.crlsFor()
+        after(1.hours)
 
-        cache.crls()
+        cache.crlsFor()
         assertEquals(2, downloads.size)
     }
 
     @Test
     fun `downloads the CRL again once it reaches its nextUpdate`() {
-        val cache = cache(refreshInterval = 365.days)
-        cache.crls()
-        now += 31.days.toJavaDuration()
-
-        cache.crls()
-        assertEquals(2, downloads.size)
-    }
-
-    @Test
-    fun `serves the previous CRL while the download fails, until its nextUpdate`() {
-        val cache = cache()
-        cache.crls()
-        available = false
-        now += 2.hours.toJavaDuration()
-
-        assertEquals(listOf(revokedCertificateCRL), cache.crls())
-
-        now += 31.days.toJavaDuration()
-        assertEquals(emptyList(), cache.crls())
-    }
-
-    @Test
-    fun `an unavailable CRL is left out`() {
-        available = false
-
-        assertEquals(emptyList(), cache().crls())
-    }
-
-    @Test
-    fun `a malformed distribution point does not hide the others`() {
-        assertEquals(listOf(revokedCertificateCRL), cache().crlsFor(listOf(certificateWithAMalformedDistributionPoint)))
-        assertEquals(listOf(URI("https://example.com/crl.pem")), downloads)
-    }
-
-    @Test
-    fun `cached CRLs are served without a download until their nextUpdate`() {
-        val cache = cache()
-        assertEquals(emptyList(), cache.cachedCrlsFor(listOf(validCertificate)))
-        assertEquals(emptyList(), downloads)
-
-        cache.crls()
-        now += 2.hours.toJavaDuration()
-        assertEquals(listOf(revokedCertificateCRL), cache.cachedCrlsFor(listOf(validCertificate)))
-        assertEquals(1, downloads.size)
-
-        now += 31.days.toJavaDuration()
-        assertEquals(emptyList(), cache.cachedCrlsFor(listOf(validCertificate)))
-    }
-
-    @Test
-    fun `a CRL kept in the store outlives the cache`() {
-        val store = MemoryStore()
-        cache(store = store).crls()
-        available = false
-        now += 59.minutes.toJavaDuration()
-
-        val restarted = cache(store = store)
-        assertEquals(listOf(revokedCertificateCRL), restarted.crls())
-        assertEquals(listOf(revokedCertificateCRL), restarted.cachedCrlsFor(listOf(validCertificate)))
-        assertEquals(1, downloads.size)
-    }
-
-    @Test
-    fun `a CRL kept in the store is downloaded again after the refresh interval`() {
-        val store = MemoryStore()
-        cache(store = store).crls()
-        now += 1.hours.toJavaDuration()
-
-        cache(store = store).crls()
-        assertEquals(2, downloads.size)
-    }
-
-    @Test
-    fun `a failing store leaves the cache in memory`() {
-        val failing = object : CrlStore {
-            override fun load(uri: URI): CrlStore.StoredCrl = throw IOException("unreadable")
-            override fun save(uri: URI, stored: CrlStore.StoredCrl) = throw IOException("unwritable")
-        }
-        val cache = cache(store = failing)
-
-        assertEquals(listOf(revokedCertificateCRL), cache.crls())
-        assertEquals(listOf(revokedCertificateCRL), cache.crls())
-        assertEquals(1, downloads.size)
-    }
-
-    @Test
-    fun `an infinite refresh interval keeps the CRL until its nextUpdate`() {
         val cache = cache(refreshInterval = Duration.INFINITE)
-        cache.crls()
-        now += 29.days.toJavaDuration()
+        cache.crlsFor()
+        after(1.days)
 
-        assertEquals(listOf(revokedCertificateCRL), cache.crls())
-        assertEquals(1, downloads.size)
-
-        now += 2.days.toJavaDuration()
-        cache.crls()
+        cache.crlsFor()
         assertEquals(2, downloads.size)
     }
 
     @Test
-    fun `a download that is not current neither replaces the kept CRL nor stops the search`() {
+    fun `a kept CRL whose download time is after now is downloaded again`() {
+        val store = MemoryStore()
+        store.crls[first] = CrlStore.StoredCrl(crl, now + 3.days.toJavaDuration())
+
+        assertEquals(listOf(crl), cache(store = store).crlsFor())
+        assertEquals(listOf(first), downloads)
+    }
+
+    @Test
+    fun `serves the previous CRL while the download fails, as long as the platform would use it`() {
         val cache = cache()
-        cache.crlsOfTwoDistributionPoints()
-        downloads.clear()
-        served[first] = crlIssuedAt(Date.from(now - 40.days.toJavaDuration()))
-        failing += mirror
-        now += 2.hours.toJavaDuration()
+        cache.crlsFor()
+        available = false
+        after(2.hours)
+        assertEquals(listOf(crl), cache.crlsFor())
 
-        assertEquals(listOf(revokedCertificateCRL), cache.crlsOfTwoDistributionPoints())
+        after(2.days)
+        assertEquals(emptyList(), cache.crlsFor())
+    }
+
+    // Which CRLs are served and kept
+
+    @Test
+    fun `a downloaded CRL that the platform would not use is neither served nor kept, and the next distribution point is tried`() {
+        val store = MemoryStore()
+        served[first] = pki.intermediateCrl(signingKeys = pki.keyPair())
+
+        assertEquals(listOf(crl), cache(store = store).crlsFor(signerWithTwo))
         assertEquals(listOf(first, mirror), downloads)
-        assertEquals(listOf(revokedCertificateCRL), cache.cachedCrlsFor(listOf(validCertificate)))
+        assertEquals(setOf(mirror), store.crls.keys)
     }
 
     @Test
-    fun `a CRL that is not yet current is not served`() {
-        served[first] = crlIssuedAt(Date.from(now + 1.hours.toJavaDuration()))
+    fun `a kept CRL that the platform would not use for the certificate is not served`() {
+        val store = MemoryStore()
+        val caCertificatesOnly = IssuingDistributionPoint(null, false, true, null, false, false)
+        val scope = Extension(Extension.issuingDistributionPoint, true, caCertificatesOnly.encoded)
+        store.crls[first] = CrlStore.StoredCrl(pki.intermediateCrl(thisUpdate = now - 1.hours.toJavaDuration(), extensions = listOf(scope)), now)
 
-        assertEquals(emptyList(), cache().crls())
+        assertEquals(listOf(crl), cache(store = store).crlsFor())
+        assertEquals(listOf(first), downloads)
     }
 
     @Test
-    fun `a CRL the caller rejects is neither served nor kept`() {
-        val cache = cache()
-        cache.crls()
-        served[first] = forgedEmptyCRL
-        now += 2.hours.toJavaDuration()
+    fun `a newer CRL replaces the kept one`() {
+        val store = MemoryStore()
+        val cache = cache(store = store)
+        served[first] = older
+        cache.crlsFor()
+        served.remove(first)
+        after(2.hours)
 
-        assertEquals(listOf(revokedCertificateCRL), cache.crlsFor(listOf(validCertificate)) { _, crl -> crl !== forgedEmptyCRL })
-        assertEquals(listOf(revokedCertificateCRL), cache.cachedCrlsFor(listOf(validCertificate)))
-    }
-
-    @Test
-    fun `a CRL the caller rejects makes way for the next distribution point`() {
-        served[first] = forgedEmptyCRL
-
-        assertEquals(
-            listOf(revokedCertificateCRL),
-            cache().crlsFor(listOf(certificateWithTwoDistributionPoints)) { _, crl -> crl !== forgedEmptyCRL },
-        )
-        assertEquals(listOf(first, mirror), downloads)
+        assertEquals(listOf(crl), cache.crlsFor())
+        assertEquals(crl, store.crls[first]?.crl)
     }
 
     @Test
     fun `an older CRL does not replace a newer one`() {
         val store = MemoryStore()
         val cache = cache(store = store)
-        cache.crls()
-        served[first] = crlIssuedAt(Date.from(now - 1.days.toJavaDuration()))
-        now += 2.hours.toJavaDuration()
+        cache.crlsFor()
+        served[first] = older
+        after(2.hours)
 
-        assertEquals(listOf(revokedCertificateCRL), cache.crls())
+        assertEquals(listOf(crl), cache.crlsFor())
         assertEquals(2, downloads.size)
-        assertEquals(revokedCertificateCRL, store.crls[first]?.crl)
+        assertEquals(crl, store.crls[first]?.crl)
     }
+
+    @Test
+    fun `an older CRL replaces a newer one that the platform would no longer use`() {
+        val store = MemoryStore()
+        val cache = cache(store = store)
+        served[first] = pki.intermediateCrl(validity = 1.hours.toJavaDuration())
+        cache.crlsFor()
+        served[first] = older
+        after(2.hours)
+
+        assertEquals(listOf(older), cache.crlsFor())
+        assertEquals(older, store.crls[first]?.crl)
+    }
+
+    @Test
+    fun `an older CRL of another distribution point is not served instead of a newer kept one`() {
+        val cache = cache()
+        cache.crlsFor(signerWithTwo)
+        failing += first
+        served[mirror] = older
+        after(2.hours)
+
+        assertEquals(listOf(crl), cache.crlsFor(signerWithTwo))
+        after(10.minutes)
+        assertEquals(listOf(crl), cache.crlsFor(signerWithTwo))
+    }
+
+    // The store
+
+    @Test
+    fun `a CRL kept in the store outlives the cache`() {
+        val store = MemoryStore()
+        cache(store = store).crlsFor()
+        available = false
+        after(59.minutes)
+
+        assertEquals(listOf(crl), cache(store = store).crlsFor())
+        assertEquals(1, downloads.size)
+    }
+
+    @Test
+    fun `a CRL kept in the store is downloaded again after the refresh interval`() {
+        val store = MemoryStore()
+        cache(store = store).crlsFor()
+        after(1.hours)
+
+        cache(store = store).crlsFor()
+        assertEquals(2, downloads.size)
+    }
+
+    @Test
+    fun `a failing store leaves the cache in memory`() {
+        val failingStore = object : CrlStore {
+            override fun load(uri: URI): CrlStore.StoredCrl = throw IOException("unreadable")
+            override fun save(uri: URI, stored: CrlStore.StoredCrl) = throw IOException("unwritable")
+        }
+        val cache = cache(store = failingStore)
+
+        assertEquals(listOf(crl), cache.crlsFor())
+        assertEquals(listOf(crl), cache.crlsFor())
+        assertEquals(1, downloads.size)
+    }
+
+    @Test
+    fun `a failure of the store is passed to the error logger`() {
+        val failingStore = object : CrlStore {
+            override fun load(uri: URI): CrlStore.StoredCrl = throw IOException("unreadable")
+            override fun save(uri: URI, stored: CrlStore.StoredCrl) = throw IOException("unwritable")
+        }
+        val logged = mutableListOf<String>()
+        val cache = CrlCache(
+            store = failingStore,
+            errorLogger = { _, message, cause -> logged += "$message ${cause.message}" },
+            fetch = { crl },
+        )
+
+        cache.crlsFor()
+        assertEquals(setOf("CRL_STORE_FAILED unreadable", "CRL_STORE_FAILED unwritable"), logged.toSet())
+    }
+
+    @Test
+    fun `a failed download is passed to the error logger`() {
+        val logged = mutableListOf<String>()
+        val cache = CrlCache(
+            errorLogger = { _, message, cause -> logged += "$message ${cause.message}" },
+            fetch = { throw IOException("offline") },
+        )
+
+        assertEquals(emptyList(), cache.crlsFor())
+        assertEquals(listOf("CRL_DOWNLOAD_FAILED offline"), logged)
+    }
+
+    // Interruption, arguments and use
 
     @Test
     fun `an interrupted download is not followed by the next distribution point`() {
@@ -299,7 +356,7 @@ class CrlCacheTest {
             throw IOException("interrupted")
         })
         try {
-            assertFailsWith<InterruptedException> { cache.crlsOfTwoDistributionPoints() }
+            assertFailsWith<InterruptedException> { cache.crlsFor(signerWithTwo) }
             assertEquals(listOf(first), downloads)
         } finally {
             Thread.interrupted()
@@ -307,7 +364,58 @@ class CrlCacheTest {
     }
 
     @Test
+    fun `a download that throws InterruptedException ends the search, also when the thread is not interrupted`() {
+        val cache = CrlCache(fetch = { uri ->
+            downloads += uri
+            throw InterruptedException()
+        })
+
+        assertFailsWith<InterruptedException> { cache.crlsFor(signerWithTwo) }
+        assertEquals(listOf(first), downloads)
+    }
+
+    @Test
+    fun `a download that fails because another thread was interrupted is a failed download`() {
+        val cache = CrlCache(fetch = { uri ->
+            downloads += uri
+            if (uri == first) throw IOException("interrupted", InterruptedException())
+            crl
+        })
+
+        assertEquals(listOf(crl), cache.crlsFor(signerWithTwo))
+        assertEquals(listOf(first, mirror), downloads)
+        assertFalse(Thread.currentThread().isInterrupted)
+    }
+
+    @Test
     fun `the refresh interval must be positive`() {
         assertFailsWith<IllegalArgumentException> { cache(refreshInterval = Duration.ZERO) }
+        assertFailsWith<IllegalArgumentException> { cache(refreshInterval = (-1).hours) }
+    }
+
+    @Test
+    fun `the download timeout must be from 1 millisecond to about 24 days`() {
+        // HttpURLConnection takes its timeouts as an Int of milliseconds.
+        assertFailsWith<IllegalArgumentException> { CrlCache(downloadTimeout = 999.microseconds) }
+        assertFailsWith<IllegalArgumentException> { CrlCache(downloadTimeout = (Int.MAX_VALUE + 1L).milliseconds) }
+        CrlCache(downloadTimeout = 1.milliseconds)
+        CrlCache(downloadTimeout = Int.MAX_VALUE.milliseconds)
+    }
+
+    @Test
+    fun `a path validated with the cache needs no request by the platform`() {
+        val rootCrlUri = URI(server.url("root.crl"))
+        served[rootCrlUri] = pki.rootCrl()
+        val trustStore = ReaderTrustStoreImpl(
+            trustedCertificates = listOf(pki.root),
+            profileValidation = { _, _ -> true },
+            errorLogger = { _, _, _ -> },
+            revocationPolicy = RevocationPolicy.HardFail,
+            crlSource = cache(),
+        )
+
+        assertTrue(trustStore.validateCertificationTrustPath(pki.path))
+        assertEquals(listOf(URI(server.url("intermediate.crl")), rootCrlUri), downloads)
+        assertEquals(emptyList(), server.requests)
     }
 }

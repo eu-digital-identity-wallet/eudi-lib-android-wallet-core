@@ -18,7 +18,7 @@ package eu.europa.ec.eudi.wallet.trust
 import android.content.Context
 import androidx.annotation.RawRes
 import eu.europa.ec.eudi.etsi1196x2.consultation.IsChainTrustedForEUDIW
-import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlCache
+import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlSource
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.ReaderTrustStore
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.ReaderTrustStoreImpl
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.RevocationPolicy
@@ -61,6 +61,7 @@ class ReaderAuthenticationConfigBuilder {
     private var customTrustStore: ReaderTrustStore? = null
     private var etsiChainTrust: IsChainTrustedForEUDIW<List<X509Certificate>, TrustAnchor>? = null
     private var revocationPolicy: RevocationPolicy = RevocationPolicy.HardFail
+    private var revocationCheckTimeout: Duration? = null
 
     // --- Trust material setters ---
 
@@ -105,6 +106,23 @@ class ReaderAuthenticationConfigBuilder {
     }
 
     /**
+     * The upper bound for each validation of a reader's certificate chain against
+     * [trustedCertificates], or `null` (the default) for no bound. When it is exceeded, the validation
+     * fails, except under [RevocationPolicy.SoftFail] without a CRL source
+     * ([configureCrlSource][eu.europa.ec.eudi.wallet.EudiWalletConfig.configureCrlSource]), where a chain
+     * that is valid without revocation checking is accepted. It does not apply to [trustSource] or to
+     * the trust source of
+     * [configureEtsiTrust][eu.europa.ec.eudi.wallet.EudiWalletConfig.configureEtsiTrust].
+     *
+     * @param timeout the upper bound, or `null` for no bound
+     * @throws IllegalArgumentException when [timeout] is not positive
+     */
+    fun revocationCheckTimeout(timeout: Duration?) {
+        require(timeout == null || timeout.isPositive()) { "revocationCheckTimeout must be positive" }
+        this.revocationCheckTimeout = timeout
+    }
+
+    /**
      * Builds the [ReaderAuthPolicy] from the configured trust sources and enforcement.
      *
      * Trust source resolution priority:
@@ -115,8 +133,7 @@ class ReaderAuthenticationConfigBuilder {
      *
      * @param etsiSource the centrally configured ETSI trust source (may be null)
      * @param logger the wallet logger for diagnostic output
-     * @param revocationCheckTimeout the upper bound for the PKIX validation of a trust path against [trustedCertificates]
-     * @param crlCache the cache for the CRLs downloaded while validating against [trustedCertificates]
+     * @param crlSource supplies the CRLs for the revocation checking against [trustedCertificates], or `null`
      * @return the resolved [ReaderAuthPolicy]
      * @throws IllegalArgumentException if [enforceIfPresent] or [alwaysRequire] is set
      *   but no trust source is available
@@ -124,8 +141,7 @@ class ReaderAuthenticationConfigBuilder {
     internal fun build(
         etsiSource: IsChainTrustedForEUDIW<List<X509Certificate>, TrustAnchor>?,
         logger: Logger,
-        revocationCheckTimeout: Duration = ReaderTrustStoreImpl.DEFAULT_REVOCATION_CHECK_TIMEOUT,
-        crlCache: CrlCache? = null,
+        crlSource: CrlSource?,
     ): ReaderAuthPolicy {
         val trustStore: ReaderTrustStore? = when {
             customTrustStore != null -> customTrustStore
@@ -134,8 +150,8 @@ class ReaderAuthenticationConfigBuilder {
                 certificates!!,
                 profileValidation = { _, _ -> true },
                 revocationPolicy = revocationPolicy,
+                crlSource = crlSource,
                 revocationCheckTimeout = revocationCheckTimeout,
-                crlCache = crlCache,
             )
             etsiSource != null -> etsiSource.asReaderTrustStore()
             else -> null

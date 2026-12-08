@@ -19,7 +19,7 @@ package eu.europa.ec.eudi.wallet.registration
 import eu.europa.ec.eudi.etsi1196x2.consultation.CertificationChainValidation
 import eu.europa.ec.eudi.etsi1196x2.consultation.IsChainTrustedForEUDIW
 import eu.europa.ec.eudi.etsi1196x2.consultation.VerificationContext
-import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlCache
+import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlSource
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.ReaderTrustStore
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.ReaderTrustStoreImpl
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.RevocationPolicy
@@ -70,12 +70,12 @@ internal fun IsChainTrustedForEUDIW<List<X509Certificate>, TrustAnchor>.asCertif
 internal fun registrationCertificateTrust(
     trustedCertificates: List<X509Certificate>?,
     revocationPolicy: RevocationPolicy,
-    revocationCheckTimeout: Duration = ReaderTrustStoreImpl.DEFAULT_REVOCATION_CHECK_TIMEOUT,
-    crlCache: CrlCache? = null,
     etsiSource: IsChainTrustedForEUDIW<List<X509Certificate>, TrustAnchor>?,
     logger: Logger? = null,
+    crlSource: CrlSource?,
+    revocationCheckTimeout: Duration?,
 ): CertificateTrust? =
-    trustedCertificates?.asCertificateTrust(revocationPolicy, revocationCheckTimeout, crlCache)
+    trustedCertificates?.asCertificateTrust(revocationPolicy, crlSource, revocationCheckTimeout)
         ?: etsiSource?.asCertificateTrust(
             VerificationContext.WalletRelyingPartyRegistrationCertificate,
             logger = logger
@@ -89,12 +89,12 @@ internal fun registrationCertificateTrust(
 internal fun registrationStatusTrust(
     statusListTrustedCertificates: List<X509Certificate>?,
     revocationPolicy: RevocationPolicy,
-    revocationCheckTimeout: Duration = ReaderTrustStoreImpl.DEFAULT_REVOCATION_CHECK_TIMEOUT,
-    crlCache: CrlCache? = null,
     etsiSource: IsChainTrustedForEUDIW<List<X509Certificate>, TrustAnchor>?,
     logger: Logger? = null,
+    crlSource: CrlSource?,
+    revocationCheckTimeout: Duration?,
 ): CertificateTrust? =
-    statusListTrustedCertificates?.asCertificateTrust(revocationPolicy, revocationCheckTimeout, crlCache)
+    statusListTrustedCertificates?.asCertificateTrust(revocationPolicy, crlSource, revocationCheckTimeout)
         ?: etsiSource?.asCertificateTrust(
             VerificationContext.WalletRelyingPartyRegistrationCertificateStatus,
             logger = logger,
@@ -106,13 +106,13 @@ internal fun registrationStatusTrust(
  */
 private fun List<X509Certificate>.asCertificateTrust(
     revocationPolicy: RevocationPolicy,
-    revocationCheckTimeout: Duration = ReaderTrustStoreImpl.DEFAULT_REVOCATION_CHECK_TIMEOUT,
-    crlCache: CrlCache? = null,
+    crlSource: CrlSource?,
+    revocationCheckTimeout: Duration?,
 ): CertificateTrust =
     ReaderTrustStoreImpl(
         this,
         profileValidation = { _, _ -> true },
         revocationPolicy = revocationPolicy,
+        crlSource = crlSource,
         revocationCheckTimeout = revocationCheckTimeout,
-        crlCache = crlCache,
     ).asCertificateTrust()

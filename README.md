@@ -950,6 +950,9 @@ val config = EudiWalletConfig {
 > - **`PkixRevocationPolicy.Disabled`** — No revocation checking.
 >   Equivalent to deprecated `relaxPkixRevocation()`.
 >
+> To supply the CRLs instead of downloading them on every validation, for example from a cache,
+> see **Supplying CRLs** under [Reader Authentication with Trusted Lists](#reader-authentication-with-trusted-lists).
+>
 > **IMPORTANT:** Only HTTPS CRL/OCSP endpoints are supported. HTTP endpoints are not supported.
 
 #### Advanced: Manual Trust Anchor Resolution (LoTE)
@@ -1353,6 +1356,39 @@ The available revocation policies are:
 > `configureEtsiTrust`), revocation checking is controlled by `pkixRevocationPolicy()` inside
 > the `configureEtsiTrust` block instead. See [Trusted Lists](#trusted-lists) for details on
 > `PkixRevocationPolicy` options.
+
+**Bounding the validation time**: by default, the validation against trusted certificates is not
+bounded in time. `revocationCheckTimeout`, next to the revocation policy in
+`configureReaderAuthentication` and as a parameter of `configureWrpRegistrationTrust` and
+`configureIssuerRegistrationTrust`, bounds each validation of that trust store. When the bound is
+exceeded, the validation fails, except under `RevocationPolicy.SoftFail` without a `CrlSource`:
+there, the path is validated without revocation checking and, if valid, accepted, logged at debug
+level. It does not apply to `configureEtsiTrust`.
+
+```kotlin
+val config = EudiWalletConfig {
+    configureReaderAuthentication {
+        trustedCertificates(trustedCert1, trustedCert2)
+        revocationPolicy(RevocationPolicy.SoftFail)
+        revocationCheckTimeout(10.seconds)
+    }
+    configureWrpRegistrationTrust(registrarCertificates, revocationCheckTimeout = 10.seconds)
+}
+```
+
+**Supplying CRLs**: by default, the platform downloads the CRLs from the certificates' distribution
+points on every validation. With `configureCrlSource`, the CRLs are supplied by a `CrlSource`: the
+library's `CrlCache`, which downloads them and keeps them, or the app's own. The platform's
+revocation checker still verifies each supplied CRL. Without a source, nothing changes.
+
+```kotlin
+val config = EudiWalletConfig {
+    configureCrlSource(CrlCache.withEncryptedStore(context, httpClientFactory = httpClientFactory))
+}
+```
+
+[CRL_CACHE.md](CRL_CACHE.md) describes how a validation uses the supplied CRLs under each revocation
+policy, how the cache works, with an example, and what an app's own `CrlSource` must do.
 
 For advanced use cases requiring a specific verification context, create an
 `EtsiReaderTrustStore` explicitly and pass it as a custom trust source:

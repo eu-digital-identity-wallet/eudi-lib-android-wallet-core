@@ -36,6 +36,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class EudiWalletConfigTest {
@@ -216,6 +217,17 @@ class EudiWalletConfigTest {
         }
         assertFailsWith<IllegalArgumentException> {
             EudiWalletConfig().configureIssuerRegistrationTrust(listOf(certificate), emptyList())
+        }
+    }
+
+    @Test
+    fun testConfigureRegistrationTrustRejectsARevocationCheckTimeoutThatIsNotPositive() {
+        val certificates = listOf(mockk<X509Certificate>())
+        assertFailsWith<IllegalArgumentException> {
+            EudiWalletConfig().configureWrpRegistrationTrust(certificates, revocationCheckTimeout = Duration.ZERO)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            EudiWalletConfig().configureIssuerRegistrationTrust(certificates, revocationCheckTimeout = (-1).seconds)
         }
     }
 
