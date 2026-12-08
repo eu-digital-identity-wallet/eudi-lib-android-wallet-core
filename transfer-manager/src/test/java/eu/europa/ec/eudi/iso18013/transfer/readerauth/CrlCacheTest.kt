@@ -388,6 +388,28 @@ class CrlCacheTest {
     }
 
     @Test
+    fun `a load that throws InterruptedException ends the search`() {
+        val store = object : CrlStore {
+            override fun load(uri: URI): CrlStore.StoredCrl = throw InterruptedException()
+            override fun save(uri: URI, stored: CrlStore.StoredCrl) = Unit
+        }
+
+        assertFailsWith<InterruptedException> { cache(store = store).crlsFor() }
+        assertEquals(emptyList(), downloads)
+    }
+
+    @Test
+    fun `a save that throws InterruptedException ends the search`() {
+        val store = object : CrlStore {
+            override fun load(uri: URI): CrlStore.StoredCrl? = null
+            override fun save(uri: URI, stored: CrlStore.StoredCrl) = throw InterruptedException()
+        }
+
+        assertFailsWith<InterruptedException> { cache(store = store).crlsFor() }
+        assertEquals(listOf(first), downloads)
+    }
+
+    @Test
     fun `the refresh interval must be positive`() {
         assertFailsWith<IllegalArgumentException> { cache(refreshInterval = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { cache(refreshInterval = (-1).hours) }
