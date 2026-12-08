@@ -21,6 +21,7 @@ import org.bouncycastle.asn1.DERPrintableString
 import org.bouncycastle.asn1.x500.RDN
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x500.style.BCStyle
+import org.bouncycastle.asn1.x509.CRLReason
 import org.bouncycastle.asn1.x509.DistributionPointName
 import org.bouncycastle.asn1.x509.Extension
 import org.bouncycastle.asn1.x509.GeneralName
@@ -162,6 +163,19 @@ class CrlSourceValidationTest {
         assertEquals(BasicReason.REVOKED, e.reason)
         assertEquals(0, e.index)
         assertEquals(emptyList(), logs)
+        assertEquals(emptyList(), server.requests)
+    }
+
+    @Test
+    fun `SoftFail accepts a signer that a delta CRL of its issuer removes from the CRL`() {
+        val pki = CrlTestPki(server)
+        val delta = pki.intermediateCrl(
+            pki.signer,
+            reason = CRLReason.removeFromCRL,
+            extensions = listOf(Extension(Extension.deltaCRLIndicator, true, ASN1Integer(1).encoded)),
+        )
+        assertEquals(pki.root, pki.validate(RevocationPolicy.SoftFail, pki.rootCrl(), delta))
+        assertEquals(listOf("SIGNER_ACCEPTED_WITHOUT_CRL"), logs)
         assertEquals(emptyList(), server.requests)
     }
 
