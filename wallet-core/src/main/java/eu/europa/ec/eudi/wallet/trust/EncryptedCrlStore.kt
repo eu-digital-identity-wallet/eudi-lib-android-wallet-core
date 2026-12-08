@@ -19,6 +19,9 @@ package eu.europa.ec.eudi.wallet.trust
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlStore
+import eu.europa.ec.eudi.wallet.internal.crypto.AndroidKeystoreAeadCipher
+import eu.europa.ec.eudi.wallet.internal.crypto.DataSealer
+import eu.europa.ec.eudi.wallet.internal.crypto.SealedDataUnreadableException
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -27,34 +30,30 @@ import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import java.security.cert.X509CRL
 import java.time.Instant
-import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Keeps each CRL encrypted with AES-GCM in a file of [directory], together with when it was
- * downloaded. The file is named by an HMAC of the distribution point and the distribution point is
- * authenticated with the CRL, so neither the files' names nor their times tell which CRLs are kept
- * or when they were downloaded.
+ * Keeps each CRL, with when it was downloaded, sealed with [sealer] in a file of [directory]. The
+ * names and modification times of the files do not tell which CRLs are kept or when they were
+ * downloaded. A file that can never be opened is removed.
  */
 internal class EncryptedCrlStore(
     private val directory: File,
-    encryptionKey: () -> SecretKey,
+    private val sealer: DataSealer,
     macKey: () -> SecretKey,
 ) : CrlStore {
 
-    private val encryptionKey by lazy(encryptionKey)
     private val macKey by lazy(macKey)
 
     override fun load(uri: URI): CrlStore.StoredCrl? {
         val file = fileFor(uri).takeIf { it.isFile } ?: return null
-        val content = file.readBytes()
-        val plain = Cipher.getInstance(TRANSFORMATION).run {
-            init(Cipher.DECRYPT_MODE, encryptionKey, GCMParameterSpec(TAG_BITS, content, 0, IV_BYTES))
-            updateAAD(uri.toString().toByteArray())
-            doFinal(content, IV_BYTES, content.size - IV_BYTES)
+        val plain = try {
+            sealer.open(PURPOSE, uri.toString(), emptyList(), file.readText())
+        } catch (e: SealedDataUnreadableException) {
+            file.delete()
+            return null
         }
         val fetchedAt = Instant.ofEpochMilli(ByteBuffer.wrap(plain, 0, Long.SIZE_BYTES).long)
         val crl = plain.inputStream(Long.SIZE_BYTES, plain.size - Long.SIZE_BYTES)
@@ -64,18 +63,12 @@ internal class EncryptedCrlStore(
 
     override fun save(uri: URI, stored: CrlStore.StoredCrl) {
         val plain = ByteBuffer.allocate(Long.SIZE_BYTES).putLong(stored.fetchedAt.toEpochMilli()).array() + stored.crl.encoded
-        val content = Cipher.getInstance(TRANSFORMATION).run {
-            init(Cipher.ENCRYPT_MODE, encryptionKey)
-            updateAAD(uri.toString().toByteArray())
-            val encrypted = doFinal(plain)
-            check(iv.size == IV_BYTES) { "unexpected IV length ${iv.size}" }
-            iv + encrypted
-        }
+        val sealed = sealer.seal(PURPOSE, uri.toString(), emptyList(), plain)
         directory.mkdirs()
         // Written aside and renamed, so an interrupted write never destroys the CRL kept before.
         val temporary = File.createTempFile(TEMPORARY_PREFIX, null, directory)
         try {
-            temporary.writeBytes(content)
+            temporary.writeText(sealed)
             temporary.setLastModified(0)
             if (!temporary.renameTo(fileFor(uri))) throw IOException("cannot replace the CRL of $uri")
         } finally {
@@ -93,38 +86,27 @@ internal class EncryptedCrlStore(
     }
 
     companion object {
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val PURPOSE = "crl_cache"
         private const val MAC_ALGORITHM = "HmacSHA256"
-        private const val IV_BYTES = 12
-        private const val TAG_BITS = 128
         private const val TEMPORARY_PREFIX = "crl-"
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val ENCRYPTION_KEY_ALIAS = "eudi-wallet-crl-cache-encryption"
         private const val MAC_KEY_ALIAS = "eudi-wallet-crl-cache-mac"
+        private val macKeyCreationLock = Any()
 
         /** An [EncryptedCrlStore] whose keys are kept in the Android Keystore. */
         fun inAndroidKeyStore(directory: File) = EncryptedCrlStore(
             directory,
-            encryptionKey = {
-                androidKeyStoreKey(ENCRYPTION_KEY_ALIAS, KeyProperties.KEY_ALGORITHM_AES) { alias ->
-                    KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setKeySize(256)
-                        .build()
-                }
-            },
-            macKey = {
-                androidKeyStoreKey(MAC_KEY_ALIAS, KeyProperties.KEY_ALGORITHM_HMAC_SHA256) { alias ->
-                    KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN).build()
-                }
-            },
+            DataSealer(AndroidKeystoreAeadCipher(ENCRYPTION_KEY_ALIAS)),
+            macKey = { androidKeyStoreMacKey() },
         )
 
-        private fun androidKeyStoreKey(alias: String, algorithm: String, spec: (String) -> KeyGenParameterSpec): SecretKey {
+        private fun androidKeyStoreMacKey(): SecretKey = synchronized(macKeyCreationLock) {
             val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
-            (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
-            return KeyGenerator.getInstance(algorithm, ANDROID_KEY_STORE).apply { init(spec(alias)) }.generateKey()
+            (keyStore.getKey(MAC_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+            KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, ANDROID_KEY_STORE).apply {
+                init(KeyGenParameterSpec.Builder(MAC_KEY_ALIAS, KeyProperties.PURPOSE_SIGN).build())
+            }.generateKey()
         }
     }
 }

@@ -86,18 +86,18 @@ internal data class RegistrationTrust(
             certificateTrust = registrationCertificateTrust(
                 trustedCertificates = config.wrpRegistrationTrustedCertificates,
                 revocationPolicy = config.wrpRegistrationRevocationPolicy,
-                revocationCheckTimeout = config.revocationCheckTimeout,
-                crlCache = config.crlCache,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.wrpRegistrationRevocationCheckTimeout,
             ),
             statusTrust = registrationStatusTrust(
                 statusListTrustedCertificates = config.wrpRegistrationStatusListTrustedCertificates,
                 revocationPolicy = config.wrpRegistrationRevocationPolicy,
-                revocationCheckTimeout = config.revocationCheckTimeout,
-                crlCache = config.crlCache,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.wrpRegistrationRevocationCheckTimeout,
             ),
         )
 
@@ -113,18 +113,18 @@ internal data class RegistrationTrust(
             certificateTrust = registrationCertificateTrust(
                 trustedCertificates = config.issuerRegistrationTrustedCertificates,
                 revocationPolicy = config.issuerRegistrationRevocationPolicy,
-                revocationCheckTimeout = config.revocationCheckTimeout,
-                crlCache = config.crlCache,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.issuerRegistrationRevocationCheckTimeout,
             ),
             statusTrust = registrationStatusTrust(
                 statusListTrustedCertificates = config.issuerRegistrationStatusListTrustedCertificates,
                 revocationPolicy = config.issuerRegistrationRevocationPolicy,
-                revocationCheckTimeout = config.revocationCheckTimeout,
-                crlCache = config.crlCache,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.issuerRegistrationRevocationCheckTimeout,
             ),
         )
     }

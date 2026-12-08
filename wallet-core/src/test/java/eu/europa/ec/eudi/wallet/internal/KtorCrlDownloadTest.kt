@@ -53,22 +53,22 @@ class KtorCrlDownloadTest {
 
     @Test
     fun `downloads the CRL with the given client`() {
-        assertEquals(crl, ktorCrlDownload({ client })(serve(200, body = crl.encoded)))
+        assertEquals(crl, ktorCrlDownload(client)(serve(200, body = crl.encoded)))
     }
 
     @Test
     fun `fails on a response other than 200`() {
-        assertFailsWith<IOException> { ktorCrlDownload({ client })(serve(404, body = crl.encoded)) }
+        assertFailsWith<IOException> { ktorCrlDownload(client)(serve(404, body = crl.encoded)) }
     }
 
     @Test
     fun `fails on a response that is not a CRL`() {
-        assertFails { ktorCrlDownload({ client })(serve(200, body = "<html/>".toByteArray())) }
+        assertFails { ktorCrlDownload(client)(serve(200, body = "<html/>".toByteArray())) }
     }
 
     @Test
     fun `fails when the download exceeds the timeout`() {
         val uri = serve(200, delayMillis = 2_000, body = crl.encoded)
-        assertFails { ktorCrlDownload({ client }, timeout = 200.milliseconds)(uri) }
+        assertFails { ktorCrlDownload(client, timeout = 200.milliseconds)(uri) }
     }
 }

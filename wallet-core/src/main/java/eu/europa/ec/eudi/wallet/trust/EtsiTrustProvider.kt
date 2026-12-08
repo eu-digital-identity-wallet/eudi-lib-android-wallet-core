@@ -31,6 +31,7 @@ import eu.europa.ec.eudi.etsi1196x2.consultation.ValidateCertificateChainUsingDi
 import eu.europa.ec.eudi.etsi1196x2.consultation.ValidateCertificateChainUsingPKIXJvm
 import eu.europa.ec.eudi.etsi1196x2.consultation.VerificationContext
 import eu.europa.ec.eudi.etsi1196x2.consultation.or
+import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlSource
 import eu.europa.ec.eudi.wallet.internal.d
 import eu.europa.ec.eudi.wallet.logging.Logger
 import io.ktor.client.HttpClient
@@ -56,12 +57,15 @@ import java.util.EnumSet
  * @param config the ETSI trust configuration
  * @param context the Android context (used for cache directory)
  * @param logger optional logger for diagnostic output
+ * @param crlSource supplies the CRLs for the revocation checking of the PKIX validation, or `null`;
+ * see [withCrlSource]
  */
 internal class EtsiTrustProvider(
     config: EtsiTrustConfig,
     context: Context,
     logger: Logger? = null,
     ktorHttpClientFactory: (() -> HttpClient)? = null,
+    crlSource: CrlSource?,
 ) {
     private val disposableContainer = DisposableContainer()
 
@@ -89,7 +93,7 @@ internal class EtsiTrustProvider(
         )
 
         // PKIX validation, for the LoTE signers and for the trust anchors of the LoTEs
-        val pkix = when (config.pkixRevocationPolicy) {
+        val pkixWithoutCrlSource = when (config.pkixRevocationPolicy) {
             PkixRevocationPolicy.Disabled -> ValidateCertificateChainUsingPKIXJvm(
                 customization = { isRevocationEnabled = false }
             )
@@ -113,6 +117,8 @@ internal class EtsiTrustProvider(
                 // No options = Java default (OCSP first, CRL fallback)
             }
         }
+        val pkix = crlSource?.let { config.pkixRevocationPolicy.withCrlSource(it, pkixWithoutCrlSource, logger) }
+            ?: pkixWithoutCrlSource
 
         // LoTE pointer loading + JWT verification
         val jwtVerifier = config.customJwtSignatureVerifier ?: LoteJwtVerifier(

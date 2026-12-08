@@ -20,7 +20,9 @@ import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Test
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.URI
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -33,10 +35,13 @@ import kotlin.time.Duration.Companion.seconds
 
 class CrlDownloadTest {
 
+    private val distributionPoints = CrlTestServer()
+    private val crl = CrlTestPki(distributionPoints).intermediateCrl()
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = Executors.newCachedThreadPool()
         createContext("/crl") { exchange ->
-            val body = revokedCertificateCRL.encoded
+            val body = crl.encoded
             exchange.sendResponseHeaders(200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
@@ -56,22 +61,54 @@ class CrlDownloadTest {
         start()
     }
 
+    // Sends the status line one byte at a time, each well within the read timeout.
+    private val slowHeaders = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).also { socket ->
+        thread(isDaemon = true) {
+            while (!socket.isClosed) {
+                val connection = runCatching { socket.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) {
+                    runCatching {
+                        connection.use {
+                            "HTTP/1.1 200 OK\r\n".repeat(20).forEach { byte ->
+                                it.getOutputStream().apply { write(byte.code); flush() }
+                                Thread.sleep(50)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun uri(path: String) = URI("http://127.0.0.1:${server.address.port}$path")
 
     @After
     fun stop() {
         server.stop(0)
+        slowHeaders.close()
+        distributionPoints.close()
     }
 
     @Test
     fun `downloads a CRL`() {
-        assertEquals(revokedCertificateCRL, CrlCache.download(uri("/crl")))
+        assertEquals(crl, CrlCache.download(uri("/crl")))
     }
 
     @Test
     fun `a slow response cannot outlast the timeout`() {
         val start = System.nanoTime()
         assertFailsWith<IOException> { CrlCache.download(uri("/slow"), timeout = 500.milliseconds) }
+        val elapsed = (System.nanoTime() - start).nanoseconds
+
+        assertTrue(elapsed < 3.seconds, "download took $elapsed")
+    }
+
+    @Test
+    fun `slow response headers cannot outlast the timeout`() {
+        val start = System.nanoTime()
+        assertFailsWith<IOException> {
+            CrlCache.download(URI("http://127.0.0.1:${slowHeaders.localPort}/crl"), timeout = 500.milliseconds)
+        }
         val elapsed = (System.nanoTime() - start).nanoseconds
 
         assertTrue(elapsed < 3.seconds, "download took $elapsed")

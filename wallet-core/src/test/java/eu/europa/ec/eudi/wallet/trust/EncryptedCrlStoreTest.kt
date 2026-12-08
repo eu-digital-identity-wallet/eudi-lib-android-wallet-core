@@ -17,17 +17,21 @@
 package eu.europa.ec.eudi.wallet.trust
 
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlStore
+import eu.europa.ec.eudi.wallet.internal.crypto.AeadCipher
+import eu.europa.ec.eudi.wallet.internal.crypto.DataSealer
+import eu.europa.ec.eudi.wallet.internal.crypto.SoftwareAeadCipher
 import eu.europa.ec.eudi.wallet.testCrl
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.net.URI
 import java.time.Instant
+import java.util.Base64
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -37,13 +41,13 @@ class EncryptedCrlStoreTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val encryptionKey: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private val cipher = SoftwareAeadCipher()
     private val macKey: SecretKey = KeyGenerator.getInstance("HmacSHA256").generateKey()
     private val uri = URI("https://example.com/crl")
     private val crl = testCrl(42)
     private val fetchedAt = Instant.ofEpochMilli(1_790_000_000_000)
 
-    private fun store() = EncryptedCrlStore(folder.root, { encryptionKey }, { macKey })
+    private fun store(cipher: AeadCipher = this.cipher) = EncryptedCrlStore(folder.root, DataSealer(cipher), { macKey })
 
     @Test
     fun `a saved CRL is loaded back with when it was downloaded`() {
@@ -65,7 +69,8 @@ class EncryptedCrlStoreTest {
 
         val file = folder.root.listFiles()!!.single()
         assertFalse(file.name.contains("example"))
-        val content = file.readBytes()
+        // The sealed CRL is Base64 text, so the bytes are searched after decoding it.
+        val content = Base64.getDecoder().decode(file.readText())
         assertFalse(content.containsSubArray(crl.issuerX500Principal.encoded))
         assertFalse(content.containsSubArray(crl.encoded.copyOfRange(0, 32)))
         assertEquals(0, file.lastModified())
@@ -82,16 +87,29 @@ class EncryptedCrlStoreTest {
         files[0].writeBytes(files[1].readBytes())
         files[1].writeBytes(swapped)
 
-        assertFails { store().load(uri) }
-        assertFails { store().load(other) }
+        assertNull(store().load(uri))
+        assertNull(store().load(other))
     }
 
     @Test
-    fun `another key cannot read the CRL`() {
+    fun `a file that another key sealed is not loaded and is removed`() {
         store().save(uri, CrlStore.StoredCrl(crl, fetchedAt))
-        val otherKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
-        assertFails { EncryptedCrlStore(folder.root, { otherKey }, { macKey }).load(uri) }
+        assertNull(store(SoftwareAeadCipher()).load(uri))
+        assertEquals(0, folder.root.listFiles()!!.size)
+    }
+
+    @Test
+    fun `a failure that may be temporary keeps the file`() {
+        store().save(uri, CrlStore.StoredCrl(crl, fetchedAt))
+        val unavailable = object : AeadCipher {
+            override fun encrypt(plaintext: ByteArray, associatedData: ByteArray) = error("not used")
+            override fun decrypt(ivAndCiphertext: ByteArray, associatedData: ByteArray): ByteArray =
+                throw IllegalStateException("key store busy")
+        }
+
+        assertFailsWith<IllegalStateException> { store(unavailable).load(uri) }
+        assertEquals(1, folder.root.listFiles()!!.size)
     }
 
     @Test

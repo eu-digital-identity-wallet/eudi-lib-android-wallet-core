@@ -13,16 +13,11 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
+
 package eu.europa.ec.eudi.iso18013.transfer.readerauth
 
-import org.bouncycastle.asn1.ASN1OctetString
-import org.bouncycastle.asn1.ASN1Primitive
-import org.bouncycastle.asn1.DERIA5String
-import org.bouncycastle.asn1.x509.CRLDistPoint
-import org.bouncycastle.asn1.x509.DistributionPointName
-import org.bouncycastle.asn1.x509.Extension
+import org.bouncycastle.asn1.ASN1IA5String
 import org.bouncycastle.asn1.x509.GeneralName
-import org.bouncycastle.asn1.x509.GeneralNames
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -42,66 +37,83 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinDuration
 
 /**
- * Keeps the CRLs named in certificates' HTTP(S) CRL distribution points, so that a trust path
- * validation does not download them every time.
+ * A [CrlSource] that downloads the CRLs from the certificates' HTTP(S) CRL distribution points and
+ * keeps them, so that a validation does not download them every time.
  *
- * A CRL is downloaded again once [refreshInterval] has passed or its `nextUpdate` is reached. A
- * download replaces the kept CRL only when it is current, accepted by the caller and not older than
- * the kept one; otherwise the next distribution point is tried, and when none serves one, the
- * previous CRL is still served until its `nextUpdate`.
+ * For each certificate, it serves the newest CRL that it keeps. It downloads the CRL again once
+ * [refreshInterval] has passed since the download or the CRL's `nextUpdate` is reached; if the
+ * download fails, it serves the kept CRL as long as the platform would use it. Only CRLs that the
+ * platform's revocation checker would use for the certificate are served or kept. A certificate
+ * without an HTTP(S) distribution point, or whose CRL cannot be downloaded, gets no CRL.
  *
- * @param store where the CRLs are kept across restarts, or `null` to keep them in memory only
- * @param refreshInterval how long a CRL is used before it is downloaded again, must be positive;
- * [Duration.INFINITE] keeps a CRL until its `nextUpdate`
+ * @param store where the CRLs are kept across restarts, or `null` to keep them in memory only. A
+ * failure of the store is passed to [errorLogger]: the CRL is then kept in memory only.
+ * @param refreshInterval how long a CRL is used before it is downloaded again; must be positive. With
+ * [Duration.INFINITE], a CRL is downloaded again only at its `nextUpdate`. A longer interval delays
+ * seeing a revocation.
+ * @param downloadTimeout the upper bound for one download of the default [fetch], from 1 millisecond
+ * to `Int.MAX_VALUE` milliseconds
+ * @param errorLogger called for a failed download and for a failure of [store], with the exception;
+ * `null` reports nothing
+ * @param clock the current time
+ * @param fetch downloads the CRL of a distribution point; by default with [java.net.HttpURLConnection]
+ * within [downloadTimeout]
  */
 class CrlCache(
     private val store: CrlStore? = null,
     private val refreshInterval: Duration = DEFAULT_REFRESH_INTERVAL,
+    downloadTimeout: Duration = DEFAULT_DOWNLOAD_TIMEOUT,
+    private val errorLogger: ((tag: String, message: String, cause: Throwable) -> Unit)? = null,
     private val clock: () -> Instant = Instant::now,
-    private val fetch: (URI) -> X509CRL = { download(it) },
-) {
+    private val fetch: (URI) -> X509CRL = { download(it, downloadTimeout) },
+) : CrlSource {
     init {
         require(refreshInterval.isPositive()) { "refreshInterval must be positive" }
+        // HttpURLConnection takes its timeouts as an Int of milliseconds.
+        require(downloadTimeout.inWholeMilliseconds in 1..Int.MAX_VALUE.toLong()) {
+            "downloadTimeout must be between 1 millisecond and Int.MAX_VALUE milliseconds"
+        }
     }
 
     private val entries = ConcurrentHashMap<URI, CrlStore.StoredCrl>()
     private val locks = ConcurrentHashMap<URI, Any>()
 
     /**
-     * One CRL for each of [certificates] that has one: a kept CRL of any of its distribution points
-     * that needs no refresh, else the first one that downloads, else a previous one before its
-     * `nextUpdate`. Only a current CRL that [isUsable] accepts for the certificate, typically one
-     * whose signature verifies against its issuer, is served or kept.
+     * The CRL for each certificate of [certificationPath] that has one.
      *
-     * @throws InterruptedException when the thread is interrupted, so that no further distribution
-     * point is contacted
+     * @throws InterruptedException when the thread is interrupted
      */
-    fun crlsFor(
-        certificates: Collection<X509Certificate>,
-        isUsable: (certificate: X509Certificate, crl: X509CRL) -> Boolean = { _, _ -> true },
-    ): List<X509CRL> = certificates.mapNotNull { crlFor(it, isUsable) }.distinct()
-
-    /** The CRLs already kept for the distribution points of [certificates] that are not past their `nextUpdate`; nothing is downloaded. */
-    fun cachedCrlsFor(certificates: Collection<X509Certificate>): List<X509CRL> {
+    @Throws(InterruptedException::class)
+    override fun crlsFor(
+        certificationPath: List<X509Certificate>,
+        trustAnchor: X509Certificate,
+        trustedCertificates: List<X509Certificate>,
+    ): List<X509CRL> {
         val now = clock()
-        return certificates.flatMap { it.crlDistributionPoints() }.distinct()
-            .mapNotNull { stored(it)?.crl?.takeUnless { crl -> crl.isExpiredAt(now) } }
+        return certificationPath.mapIndexedNotNull { index, certificate ->
+            val issuer = certificationPath.getOrNull(index + 1) ?: trustAnchor
+            crlFor(certificate, issuer, issuer == trustAnchor, now)
+        }.distinct()
     }
 
-    private fun crlFor(certificate: X509Certificate, isUsable: (X509Certificate, X509CRL) -> Boolean): X509CRL? {
-        val uris = certificate.crlDistributionPoints()
-        val now = clock()
-        fun X509CRL.usable() = isCurrentAt(now) && isUsable(certificate, this)
-        return uris.firstNotNullOfOrNull { uri ->
-            stored(uri)?.takeIf { it.isFreshAt(now) }?.crl?.takeIf { it.usable() }
-        } ?: uris.firstNotNullOfOrNull { uri ->
-            tryFetch(uri)?.takeIf { it.usable() }?.let { keep(uri, CrlStore.StoredCrl(it, now)).crl.takeIf { crl -> crl.usable() } }
-        } ?: uris.firstNotNullOfOrNull { uri ->
-            stored(uri)?.crl?.takeIf { it.usable() }
+    private fun crlFor(
+        certificate: X509Certificate,
+        issuer: X509Certificate,
+        issuerIsTrustAnchor: Boolean,
+        now: Instant,
+    ): X509CRL? {
+        val uris = certificate.distributionPointNames().httpUris()
+        fun X509CRL.usable() = isUsedByPlatformFor(certificate, issuer, issuerIsTrustAnchor, now)
+        // The newest CRL kept for any distribution point of the certificate.
+        val kept = uris.mapNotNull { uri -> stored(uri)?.takeIf { it.crl.usable() } }.maxByOrNull { it.crl.thisUpdate }
+        if (kept != null && kept.isFreshAt(now)) return kept.crl
+        val fetched = uris.firstNotNullOfOrNull { uri ->
+            tryFetch(uri)?.takeIf { it.usable() }?.let { keep(uri, CrlStore.StoredCrl(it, now)) { crl -> crl.usable() }.crl }
         }
+        return listOfNotNull(fetched, kept?.crl).maxByOrNull { it.thisUpdate }
     }
 
-    private fun CrlStore.StoredCrl.isFreshAt(now: Instant): Boolean =
+    private fun CrlStore.StoredCrl.isFreshAt(now: Instant): Boolean = !fetchedAt.isAfter(now) &&
         java.time.Duration.between(fetchedAt, now).toKotlinDuration() < refreshInterval && !crl.isExpiredAt(now)
 
     private fun tryFetch(uri: URI): X509CRL? {
@@ -109,29 +121,35 @@ class CrlCache(
         return try {
             fetch(uri)
         } catch (e: Exception) {
-            if (Thread.currentThread().isInterrupted || generateSequence<Throwable>(e) { it.cause }.any { it is InterruptedException }) {
+            if (Thread.currentThread().isInterrupted || e is InterruptedException) {
                 throw InterruptedException().apply { initCause(e) }
             }
+            errorLogger?.invoke(TAG, DOWNLOAD_FAILED, e)
             null
         }
     }
 
-    private fun stored(uri: URI): CrlStore.StoredCrl? =
-        entries[uri] ?: store?.let { runCatching { it.load(uri) }.getOrNull() }?.also { entries.putIfAbsent(uri, it) }
+    private fun stored(uri: URI): CrlStore.StoredCrl? = entries[uri] ?: store?.let { crlStore ->
+        runCatching { crlStore.load(uri) }
+            .onFailure { errorLogger?.invoke(TAG, STORE_FAILED, it) }
+            .getOrNull()
+            ?.also { entries.putIfAbsent(uri, it) }
+    }
 
-    // Serialized per distribution point, so that an older CRL never replaces a newer one.
-    private fun keep(uri: URI, downloaded: CrlStore.StoredCrl): CrlStore.StoredCrl =
+    private fun keep(uri: URI, downloaded: CrlStore.StoredCrl, usable: (X509CRL) -> Boolean): CrlStore.StoredCrl =
         synchronized(locks.computeIfAbsent(uri) { Any() }) {
             val previous = stored(uri)
-            if (previous != null && previous.crl.thisUpdate.after(downloaded.crl.thisUpdate)) return previous
+            if (previous != null && usable(previous.crl) && previous.crl.thisUpdate.after(downloaded.crl.thisUpdate)) {
+                return previous
+            }
             entries[uri] = downloaded
-            store?.let { runCatching { it.save(uri, downloaded) } }
+            store?.let { crlStore ->
+                runCatching { crlStore.save(uri, downloaded) }.onFailure { errorLogger?.invoke(TAG, STORE_FAILED, it) }
+            }
             downloaded
         }
 
-    private fun X509CRL.isExpiredAt(now: Instant): Boolean = nextUpdate?.toInstant()?.let { !now.isBefore(it) } ?: false
-
-    private fun X509CRL.isCurrentAt(now: Instant): Boolean = !thisUpdate.toInstant().isAfter(now) && !isExpiredAt(now)
+    private fun X509CRL.isExpiredAt(now: Instant): Boolean = nextUpdate?.toInstant()?.let { !now.isBefore(it) } ?: true
 
     companion object {
         val DEFAULT_REFRESH_INTERVAL: Duration = 1.hours
@@ -139,30 +157,17 @@ class CrlCache(
         /** The upper bound for one CRL download. */
         val DEFAULT_DOWNLOAD_TIMEOUT: Duration = 5.seconds
 
-        private fun X509Certificate.crlDistributionPoints(): List<URI> {
-            val extension = getExtensionValue(Extension.cRLDistributionPoints.id) ?: return emptyList()
-            val names = runCatching {
-                CRLDistPoint.getInstance(ASN1Primitive.fromByteArray(ASN1OctetString.getInstance(extension).octets))
-                    .distributionPoints
-                    .mapNotNull { it.distributionPoint?.takeIf { name -> name.type == DistributionPointName.FULL_NAME } }
-                    .flatMap { GeneralNames.getInstance(it.name).names.asList() }
-                    .filter { it.tagNo == GeneralName.uniformResourceIdentifier }
-            }.getOrDefault(emptyList())
-            return names.mapNotNull { name ->
-                runCatching { URI(DERIA5String.getInstance(name.name).string) }.getOrNull()
+        private fun List<GeneralName>.httpUris(): List<URI> =
+            filter { it.tagNo == GeneralName.uniformResourceIdentifier }.mapNotNull { name ->
+                runCatching { URI(ASN1IA5String.getInstance(name.name).string) }.getOrNull()
                     ?.takeIf { it.scheme.equals("http", ignoreCase = true) || it.scheme.equals("https", ignoreCase = true) }
             }
-        }
 
         private val deadlines = ScheduledThreadPoolExecutor(1) { runnable ->
             Thread(runnable, "CrlCache-deadline").apply { isDaemon = true }
         }.apply { removeOnCancelPolicy = true }
 
-        /**
-         * Downloads with [HttpURLConnection] within [timeout] in all, so a slow server cannot outlast
-         * it: the connection is closed once it passes, and the body is read in parts, checking the
-         * deadline and the thread's interruption before each.
-         */
+        /** Downloads with [HttpURLConnection] within [timeout]; stops when the thread is interrupted. */
         @JvmSynthetic
         internal fun download(uri: URI, timeout: Duration = DEFAULT_DOWNLOAD_TIMEOUT): X509CRL {
             val end = System.nanoTime() + timeout.inWholeNanoseconds
@@ -196,5 +201,9 @@ class CrlCache(
         }
 
         private const val BUFFER_BYTES = 8192
+
+        private const val TAG = "CrlCache"
+        private const val DOWNLOAD_FAILED = "CRL_DOWNLOAD_FAILED"
+        private const val STORE_FAILED = "CRL_STORE_FAILED"
     }
 }

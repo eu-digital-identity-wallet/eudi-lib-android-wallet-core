@@ -394,6 +394,7 @@ interface EudiWallet : DocumentManager, PresentationManager, DocumentStatusResol
                     context = context,
                     logger = loggerToUse,
                     ktorHttpClientFactory = ktorHttpClientFactory,
+                    crlSource = config.crlSource,
                 )
             }
             val etsiSource = etsiTrustProvider?.isChainTrusted
@@ -465,8 +466,7 @@ interface EudiWallet : DocumentManager, PresentationManager, DocumentStatusResol
                 .build(
                     etsiSource = etsiSource,
                     logger = loggerToUse,
-                    revocationCheckTimeout = config.revocationCheckTimeout,
-                    crlCache = config.crlCache,
+                    crlSource = config.crlSource,
                 )
 
             // Derive trust store for components not yet migrated to ReaderAuthPolicy

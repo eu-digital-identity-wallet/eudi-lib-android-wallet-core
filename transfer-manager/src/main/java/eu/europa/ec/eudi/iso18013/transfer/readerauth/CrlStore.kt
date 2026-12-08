@@ -13,6 +13,7 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
+
 package eu.europa.ec.eudi.iso18013.transfer.readerauth
 
 import java.net.URI
@@ -22,8 +23,8 @@ import java.time.Instant
 /**
  * Keeps the CRLs of a [CrlCache] across restarts.
  *
- * Which CRLs are kept, and when they were downloaded, tells which relying parties and issuers the
- * wallet dealt with and when, so an implementation should not keep them readable.
+ * Which CRLs are kept, and when they were downloaded, tells which certificate issuers the wallet met
+ * and when, so an implementation should not keep them readable by other parties.
  */
 interface CrlStore {
 
