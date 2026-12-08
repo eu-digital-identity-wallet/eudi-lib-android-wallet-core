@@ -151,9 +151,9 @@ internal class CrlTestPki(
         crl(ROOT, rootKeys, revoked.toList(), extensions = extensions)
 
     /**
-     * A CRL of the intermediate CA that lists [revoked], issued at [thisUpdate] and valid for
-     * [validity], signed with [signatureAlgorithm] and naming the key [authorityKey], with [extensions].
-     * [issuer] and [signingKeys] replace the intermediate CA's name and keys.
+     * A CRL of the intermediate CA that lists [revoked] with [reason], issued at [thisUpdate] and valid
+     * for [validity], signed with [signatureAlgorithm] and naming the key [authorityKey], with
+     * [extensions]. [issuer] and [signingKeys] replace the intermediate CA's name and keys.
      */
     fun intermediateCrl(
         vararg revoked: X509Certificate,
@@ -164,7 +164,8 @@ internal class CrlTestPki(
         extensions: List<Extension> = emptyList(),
         issuer: String = INTERMEDIATE,
         signingKeys: KeyPair = intermediateKeys,
-    ): X509CRL = crl(issuer, signingKeys, revoked.toList(), thisUpdate, validity, signatureAlgorithm, authorityKey, extensions)
+        reason: Int = CRLReason.keyCompromise,
+    ): X509CRL = crl(issuer, signingKeys, revoked.toList(), thisUpdate, validity, signatureAlgorithm, authorityKey, extensions, reason)
 
     /** A CRL of the root CA signed with [signatureAlgorithm]. */
     fun rootCrlSignedWith(signatureAlgorithm: String): X509CRL =
@@ -216,10 +217,11 @@ internal class CrlTestPki(
         signatureAlgorithm: String = this.signatureAlgorithm,
         authorityKey: PublicKey = issuerKeys.public,
         extensions: List<Extension> = emptyList(),
+        reason: Int = CRLReason.keyCompromise,
     ): X509CRL {
         val builder = X509v2CRLBuilder(X500Name(issuer), Date.from(thisUpdate)).apply {
             setNextUpdate(Date.from(thisUpdate + validity))
-            revoked.forEach { addCRLEntry(it.serialNumber, Date.from(thisUpdate), CRLReason.keyCompromise) }
+            revoked.forEach { addCRLEntry(it.serialNumber, Date.from(thisUpdate), reason) }
             addExtension(Extension.authorityKeyIdentifier, false, extensionUtils.createAuthorityKeyIdentifier(authorityKey))
             extensions.forEach { addExtension(it) }
         }
