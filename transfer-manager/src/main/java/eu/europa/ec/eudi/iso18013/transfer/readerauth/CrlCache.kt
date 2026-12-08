@@ -130,10 +130,14 @@ class CrlCache(
     }
 
     private fun stored(uri: URI): CrlStore.StoredCrl? = entries[uri] ?: store?.let { crlStore ->
-        runCatching { crlStore.load(uri) }
-            .onFailure { errorLogger?.invoke(TAG, STORE_FAILED, it) }
-            .getOrNull()
-            ?.also { entries.putIfAbsent(uri, it) }
+        storeCall { crlStore.load(uri) }?.also { entries.putIfAbsent(uri, it) }
+    }
+
+    /** The result of [call] to the store, or `null` when it fails; an interruption is thrown. */
+    private fun <T> storeCall(call: () -> T): T? = runCatching(call).getOrElse { e ->
+        if (e is InterruptedException) throw e
+        errorLogger?.invoke(TAG, STORE_FAILED, e)
+        null
     }
 
     private fun keep(uri: URI, downloaded: CrlStore.StoredCrl, usable: (X509CRL) -> Boolean): CrlStore.StoredCrl =
@@ -143,9 +147,7 @@ class CrlCache(
                 return previous
             }
             entries[uri] = downloaded
-            store?.let { crlStore ->
-                runCatching { crlStore.save(uri, downloaded) }.onFailure { errorLogger?.invoke(TAG, STORE_FAILED, it) }
-            }
+            store?.let { crlStore -> storeCall { crlStore.save(uri, downloaded) } }
             downloaded
         }
 
