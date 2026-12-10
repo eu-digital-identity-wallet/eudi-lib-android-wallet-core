@@ -20,12 +20,14 @@ import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings
 import eu.europa.ec.eudi.wallet.document.format.DocumentFormat
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.multipaz.cbor.CborMap
 import org.multipaz.cbor.Tstr
 import org.multipaz.cbor.buildCborMap
+import org.multipaz.crypto.Crypto
 import org.multipaz.crypto.EcCurve
 import org.multipaz.crypto.EcPublicKeyDoubleCoordinate
 import kotlin.test.assertFailsWith
@@ -35,10 +37,10 @@ class ExtensionsTest {
 
     @Test
     fun `test EcPublicKey toCoseBytes and toEcPublicKey`() {
-        // Create a test public key
-        val xCoordinate = ByteArray(32) { (it + 1).toByte() }
-        val yCoordinate = ByteArray(32) { (it + 33).toByte() }
-        val originalKey = EcPublicKeyDoubleCoordinate(EcCurve.P256, xCoordinate, yCoordinate)
+        // Create a test public key (decoding checks that the point is on the curve)
+        val originalKey = runBlocking { Crypto.createEcPrivateKey(EcCurve.P256) }.publicKey as EcPublicKeyDoubleCoordinate
+        val xCoordinate = originalKey.x
+        val yCoordinate = originalKey.y
 
         // Convert to COSE bytes
         val coseBytes = originalKey.toCoseBytes

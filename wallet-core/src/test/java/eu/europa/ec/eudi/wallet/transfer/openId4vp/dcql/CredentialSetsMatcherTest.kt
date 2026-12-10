@@ -11,19 +11,19 @@ import io.mockk.mockk
 import kotlinx.serialization.json.JsonObject
 import org.junit.Before
 import org.junit.Test
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentUseCase
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Unit tests for [CredentialSetsMatcher.toCredentialPresentmentSets], which arranges
- * per-query matches into a presentment tree according to OpenID4VP §6.4.2
+ * Unit tests for [CredentialSetsMatcher.toPresentmentUseCases], which arranges
+ * per-query matches into use cases according to OpenID4VP §6.4.2
  * `credential_sets` rules.
  *
  * Test inputs are kept symbolic: each "available" query is represented by a named
- * [CredentialPresentmentSetOptionMemberMatch] sentinel so we can assert the
- * wallet-resolved match flows through to the correct leaf in the returned tree,
+ * [PresentmentCredentialMatch] sentinel so we can assert the
+ * wallet-resolved match flows through to the correct solution in the returned use cases,
  * without depending on real credential storage.
  */
 class CredentialSetsMatcherTest {
@@ -39,26 +39,27 @@ class CredentialSetsMatcherTest {
      * Dummy [CredentialQuery] — the matcher only reads its id; format and meta are
      * irrelevant and can be mocked away.
      */
-    private fun query(id: String): CredentialQuery = CredentialQuery(
+    private fun query(id: String, multiple: Boolean? = null): CredentialQuery = CredentialQuery(
         id = QueryId(id),
         format = mockk<Format>(relaxed = true),
         meta = mockk<JsonObject>(relaxed = true),
+        multiple = multiple,
     )
 
     /**
      * A sentinel match instance tagged by its source query id; used to verify the matcher routes
-     * inputs to the correct presentment leaf.
+     * inputs to the correct solution.
      */
-    private fun sentinelMatch(forQuery: String): CredentialPresentmentSetOptionMemberMatch =
+    private fun sentinelMatch(forQuery: String): PresentmentCredentialMatch =
         mockk(name = "match-$forQuery")
 
-    /** Flatten all matches anywhere in the returned tree. */
-    private fun List<CredentialPresentmentSet>.allMatches(): List<CredentialPresentmentSetOptionMemberMatch> =
-        flatMap { set -> set.options.flatMap { opt -> opt.members.flatMap { m -> m.matches } } }
+    /** Flatten all matches of every solution of the returned use cases. */
+    private fun List<PresentmentUseCase>.allMatches(): List<PresentmentCredentialMatch> =
+        flatMap { useCase -> useCase.solutions.flatMap { it.matches } }
 
     /**
      * Absent credential_sets + wallet has matches for every query in `credentials` ⇒ each query
-     * becomes its own non-optional [CredentialPresentmentSet] carrying its matches.
+     * becomes its own non-optional [PresentmentUseCase] carrying its matches.
      */
     @Test
     fun `credentialSets is null and wallet has all documents, should produce one set per query`() {
@@ -66,7 +67,7 @@ class CredentialSetsMatcherTest {
         val match1 = sentinelMatch("query_1")
         val credentials = Credentials(listOf(query("query_0"), query("query_1")))
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = null,
             matchesByQueryId = mapOf(
@@ -90,7 +91,7 @@ class CredentialSetsMatcherTest {
     fun `credentialSets is null and wallet is missing a document, should return empty list`() {
         val credentials = Credentials(listOf(query("query_0"), query("query_1")))
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = null,
             matchesByQueryId = mapOf(
@@ -119,7 +120,7 @@ class CredentialSetsMatcherTest {
             ),
         )
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = credentialSets,
             matchesByQueryId = mapOf(QueryId("query_0") to listOf(match0)),
@@ -146,7 +147,7 @@ class CredentialSetsMatcherTest {
             ),
         )
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = credentialSets,
             // Wallet has the wrong query; the required set cannot be satisfied.
@@ -174,7 +175,7 @@ class CredentialSetsMatcherTest {
             ),
         )
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = credentialSets,
             matchesByQueryId = mapOf(
@@ -207,7 +208,7 @@ class CredentialSetsMatcherTest {
             ),
         )
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = credentialSets,
             matchesByQueryId = mapOf(QueryId("query_0") to listOf(matchRequired)),
@@ -248,7 +249,7 @@ class CredentialSetsMatcherTest {
             ),
         )
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = credentialSets,
             matchesByQueryId = mapOf(
@@ -259,9 +260,46 @@ class CredentialSetsMatcherTest {
         )
 
         assertEquals(1, result.size)
-        val matches = result.allMatches()
-        assertTrue(matches.contains(match0))
-        assertTrue(matches.contains(match1))
+        val solution = result.single().solutions.single()
+        assertEquals(listOf(match0, match1), solution.matches)
+        assertEquals(1, solution.optionIndex, "optionIndex must be the option's index in credential_sets")
+    }
+
+    /**
+     * An option adds one solution per combination of its queries' matches, one match per query
+     * in the option's order. The use case allows multiple solutions when one of its queries has
+     * `multiple = true`.
+     */
+    @Test
+    fun `option with several matches per query, should add one solution per combination`() {
+        val match0a = sentinelMatch("query_0a")
+        val match0b = sentinelMatch("query_0b")
+        val match1 = sentinelMatch("query_1")
+        val credentials = Credentials(listOf(query("query_0", multiple = true), query("query_1")))
+        val credentialSets = CredentialSets(
+            listOf(
+                CredentialSetQuery(
+                    options = listOf(CredentialQueryIds(listOf(QueryId("query_0"), QueryId("query_1")))),
+                )
+            ),
+        )
+
+        val result = matcher.toPresentmentUseCases(
+            credentials = credentials,
+            credentialSets = credentialSets,
+            matchesByQueryId = mapOf(
+                QueryId("query_0") to listOf(match0a, match0b),
+                QueryId("query_1") to listOf(match1),
+            )
+        )
+
+        val useCase = result.single()
+        assertEquals(
+            listOf(listOf(match0a, match1), listOf(match0b, match1)),
+            useCase.solutions.map { it.matches },
+        )
+        assertTrue(useCase.solutions.all { it.optionIndex == 0 })
+        assertTrue(useCase.allowMultiple)
     }
 
     /**
@@ -280,7 +318,7 @@ class CredentialSetsMatcherTest {
             )
         )
 
-        val result = matcher.toCredentialPresentmentSets(
+        val result = matcher.toPresentmentUseCases(
             credentials = credentials,
             credentialSets = credentialSets,
             matchesByQueryId = mapOf(

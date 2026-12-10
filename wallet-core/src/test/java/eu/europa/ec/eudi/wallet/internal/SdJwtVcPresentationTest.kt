@@ -36,7 +36,7 @@ import org.multipaz.crypto.Algorithm
 import org.multipaz.crypto.AsymmetricKey
 import org.multipaz.crypto.EcPublicKey
 import org.multipaz.document.Document
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.JsonRequestedClaim
 import org.multipaz.sdjwt.SdJwt
 import org.multipaz.sdjwt.credential.SdJwtVcCredential
@@ -57,7 +57,7 @@ import kotlin.test.assertTrue
  *    yield the spec-correct subset of disclosures and nothing more.
  *
  * Mocking strategy: the test stubs the wallet credential chain
- * ([match.credential][CredentialPresentmentSetOptionMemberMatch.credential] →
+ * ([match.credential][PresentmentCredentialMatch.credential] →
  * [DocumentManager.getDocumentById] → [IssuedDocument.consumingCredential]) and routes
  * the `consumingCredential` block onto a synthetic credential.
  */
@@ -84,7 +84,7 @@ class SdJwtVcPresentationTest {
         val documentManager = mockk<DocumentManager> {
             every { getDocumentById(credentialId) } returns issuedDocument
         }
-        val match = mockk<CredentialPresentmentSetOptionMemberMatch> {
+        val match = mockk<PresentmentCredentialMatch> {
             every { credential } returns matchCredential
             every { claims } returns emptyMap()
         }
@@ -140,7 +140,7 @@ class SdJwtVcPresentationTest {
         val documentManager = mockk<DocumentManager> {
             every { getDocumentById(credentialId) } returns issuedDocument
         }
-        val match = mockk<CredentialPresentmentSetOptionMemberMatch> {
+        val match = mockk<PresentmentCredentialMatch> {
             every { credential } returns matchCredential
             // No claim paths to disclose → minimal disclosure path
             every { claims } returns emptyMap()
@@ -205,7 +205,7 @@ class SdJwtVcPresentationTest {
                 add(JsonNull)
             },
         )
-        val match = mockk<CredentialPresentmentSetOptionMemberMatch> {
+        val match = mockk<PresentmentCredentialMatch> {
             every { credential } returns matchCredential
             every { claims } returns mapOf(nationalitiesWildcard to mockk(relaxed = true))
         }
@@ -568,14 +568,14 @@ class SdJwtVcPresentationTest {
     }
 
     /**
-     * Builds a synthetic [CredentialPresentmentSetOptionMemberMatch] with a single
+     * Builds a synthetic [PresentmentCredentialMatch] with a single
      * [JsonRequestedClaim] keyed by [requestPath], together with the
      * [DocumentManager] needed to dereference it.
      */
     private fun matchForRequest(
         issuerCompact: String,
         requestPath: JsonArray,
-    ): Pair<CredentialPresentmentSetOptionMemberMatch, DocumentManager> {
+    ): Pair<PresentmentCredentialMatch, DocumentManager> {
         val credentialId = "cred-${requestPath.hashCode()}"
         val issuerBytes = ByteString(issuerCompact.encodeToByteArray())
         val matchCredential = mockCredential(documentId = credentialId)
@@ -593,7 +593,7 @@ class SdJwtVcPresentationTest {
             vctValues = listOf("urn:eudi:pid:1"),
             claimPath = requestPath,
         )
-        val match = mockk<CredentialPresentmentSetOptionMemberMatch> {
+        val match = mockk<PresentmentCredentialMatch> {
             every { credential } returns matchCredential
             every { claims } returns mapOf(requested to mockk(relaxed = true))
         }

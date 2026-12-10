@@ -33,7 +33,7 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import org.junit.Assert.assertThrows
 import org.junit.runner.RunWith
-import org.multipaz.mdoc.connectionmethod.MdocConnectionMethodBle
+import com.android.identity.mdoc.connectionmethod.MdocConnectionMethodBle
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config

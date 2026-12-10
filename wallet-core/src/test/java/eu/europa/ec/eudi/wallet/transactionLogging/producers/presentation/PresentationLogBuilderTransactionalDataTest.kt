@@ -32,12 +32,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.multipaz.claim.Claim
 import org.multipaz.credential.Credential
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOption
-import org.multipaz.presentment.CredentialPresentmentSetOptionMember
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
-import org.multipaz.presentment.CredentialQueryResult
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentUseCase
+import org.multipaz.presentment.PresentmentUseCaseSolution
 import org.multipaz.presentment.TransactionData
 import org.multipaz.request.JsonRequestedClaim
 import java.util.Base64
@@ -126,7 +125,7 @@ class PresentationLogBuilderTransactionalDataTest {
         )
     }
 
-    private fun success(data: CredentialQueryResult): RequestProcessor.ProcessedRequest.Success {
+    private fun success(data: PresentmentData): RequestProcessor.ProcessedRequest.Success {
         val processed = mockk<RequestProcessor.ProcessedRequest.Success>()
         every { processed.presentmentData } returns data
         every { processed.presentmentSelections } returns data.getAllSelections()
@@ -136,7 +135,7 @@ class PresentationLogBuilderTransactionalDataTest {
 
     private var nextQuery = 0
 
-    private fun matchOf(vararg json: String): CredentialPresentmentSetOptionMemberMatch {
+    private fun matchOf(vararg json: String): PresentmentCredentialMatch {
         val query = mockk<DcqlCredentialQuery>()
         every { query.id } returns "query_${nextQuery++}"
         every { query.mdocDocType } returns null
@@ -147,10 +146,10 @@ class PresentationLogBuilderTransactionalDataTest {
             claimPath = JsonArray(emptyList()),
             values = null,
         )
-        return CredentialPresentmentSetOptionMemberMatch(
+        return PresentmentCredentialMatch(
             credential = mockk<Credential>(relaxed = true),
             claims = mapOf(claim to mockk<Claim>(relaxed = true)),
-            source = CredentialMatchSourceOpenID4VP(credentialQuery = query),
+            source = PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = query),
             transactionData = json.map { transactionData(it) },
         )
     }
@@ -167,16 +166,12 @@ class PresentationLogBuilderTransactionalDataTest {
         }
     }
 
-    private fun treeOf(vararg matches: CredentialPresentmentSetOptionMemberMatch): CredentialQueryResult =
-        CredentialQueryResult(
-            listOf(
-                CredentialPresentmentSet(
+    private fun treeOf(vararg matches: PresentmentCredentialMatch): PresentmentData =
+        PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
                     optional = false,
-                    options = listOf(
-                        CredentialPresentmentSetOption(
-                            members = matches.map { CredentialPresentmentSetOptionMember(matches = listOf(it)) },
-                        ),
-                    ),
+                    solutions = listOf(PresentmentUseCaseSolution(matches = matches.toList())),
                 ),
             ),
         )

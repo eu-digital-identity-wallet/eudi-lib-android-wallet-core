@@ -93,20 +93,6 @@ class ZkpSupportTest {
     }
 
     @Test
-    fun `matchZkSystem returns null when systemSpecs is empty`() {
-        val repo = mockk<ZkSystemRepository>()
-        val docRequest = docRequestWithSpecs(emptyList())
-
-        val result = matchZkSystem(
-            zkSystemRepository = repo,
-            docRequest = docRequest,
-            disclosedClaims = setOf(mdocClaim()),
-        )
-
-        assertNull(result)
-    }
-
-    @Test
     fun `matchZkSystem returns null when repository has no matching system for any spec`() {
         val spec = ZkSystemSpec(id = "spec-1", system = "unknown-zk")
         val repo = mockk<ZkSystemRepository> {

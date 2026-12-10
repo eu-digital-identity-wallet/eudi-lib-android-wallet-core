@@ -34,10 +34,10 @@ import eu.europa.ec.eudi.wallet.registration.RegistrationCertificateResult
 import eu.europa.ec.eudi.wallet.transfer.openId4vp.FORMAT_MSO_MDOC
 import eu.europa.ec.eudi.wallet.transfer.openId4vp.FORMAT_SD_JWT_VC
 import eu.europa.ec.eudi.wallet.transfer.openId4vp.OpenId4VpResponse
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.request.Requester
 import org.multipaz.securearea.KeyUnlockData
 import org.multipaz.trustmanagement.TrustMetadata
@@ -45,9 +45,9 @@ import org.multipaz.trustmanagement.TrustMetadata
 /**
  * Implementation of [RequestProcessor.ProcessedRequest.Success] for DCQL OpenID4VP flows.
  *
- * Holds the [CredentialQueryResult] tree produced by [DcqlRequestProcessor] together
+ * Holds the [PresentmentData] produced by [DcqlRequestProcessor] together
  * with the verifier's [Requester] and [TrustMetadata]. [generateResponse] takes the
- * user's [CredentialSelection] and emits an [OpenId4VpResponse] containing
+ * user's [PresentmentSelection] and emits an [OpenId4VpResponse] containing
  * one [VerifiablePresentation] per match, grouped by the originating credential query.
  *
  * @property resolvedRequestObject the parsed OpenID4VP authorization request — used by
@@ -68,7 +68,7 @@ import org.multipaz.trustmanagement.TrustMetadata
 class ProcessedDcqlRequest(
     val resolvedRequestObject: ResolvedRequestObject,
     private val documentManager: DocumentManager,
-    presentmentData: CredentialQueryResult,
+    presentmentData: PresentmentData,
     requester: Requester,
     trustMetadata: TrustMetadata?,
     val msoMdocNonce: String,
@@ -88,7 +88,7 @@ class ProcessedDcqlRequest(
      * all candidates of the query are grouped into one option. Falls back to the default
      * behaviour when no per-query flags were supplied.
      */
-    override val presentmentSelections: List<CredentialSelection> by lazy {
+    override val presentmentSelections: List<PresentmentSelection> by lazy {
         if (multipleByQueryId.isEmpty()) {
             super.presentmentSelections
         } else {
@@ -108,7 +108,7 @@ class ProcessedDcqlRequest(
      * Per-credential [keyUnlockData] is keyed by `match.credential.identifier`.
      */
     override suspend fun generateResponse(
-        selection: CredentialSelection,
+        selection: PresentmentSelection,
         keyUnlockData: Map<String, KeyUnlockData>
     ): ResponseResult = generateResponse(
         selection = selection,
@@ -124,7 +124,7 @@ class ProcessedDcqlRequest(
      * `origin:<origin>` for DC API). The default 2-arg override reproduces the HTTP behaviour.
      */
     suspend fun generateResponse(
-        selection: CredentialSelection,
+        selection: PresentmentSelection,
         keyUnlockData: Map<String, KeyUnlockData>,
         sessionTranscriptProvider: (ResolvedRequestObject) -> ByteArray,
         sdJwtAudience: String?
@@ -161,7 +161,7 @@ class ProcessedDcqlRequest(
                 mutableMapOf<QueryId, MutableList<OpenId4VpResponse.RespondedDocument>>()
 
             for (match in selection.matches) {
-                val source = match.source as? CredentialMatchSourceOpenID4VP ?: continue
+                val source = match.source as? PresentmentCredentialMatchSourceOpenID4VP ?: continue
                 val dcqlQuery = source.credentialQuery
                 val queryId = QueryId(dcqlQuery.id)
                 val format = dcqlQuery.format
@@ -228,13 +228,13 @@ class ProcessedDcqlRequest(
     }
 
     /**
-     * Returns a copy of this request with its presentment tree replaced by [presentmentData],
+     * Returns a copy of this request with its presentment data replaced by [presentmentData],
      * preserving the resolved request, document manager, requester, trust metadata, nonce,
      * per-query `multiple` flags (so the `multiple`-aware [presentmentSelections] logic is kept) and
      * the resolved relying party registration. Useful for narrowing the offered credentials to a
      * previously made selection.
      */
-    fun withPresentmentData(presentmentData: CredentialQueryResult): ProcessedDcqlRequest =
+    fun withPresentmentData(presentmentData: PresentmentData): ProcessedDcqlRequest =
         ProcessedDcqlRequest(
             resolvedRequestObject = resolvedRequestObject,
             documentManager = documentManager,

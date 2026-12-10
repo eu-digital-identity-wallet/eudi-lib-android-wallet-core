@@ -78,6 +78,7 @@ internal fun CredentialQuery.toDcqlCredentialQuery(): DcqlCredentialQuery {
         id = id.value,
         format = format.value,
         meta = meta,
+        multiple = multipleOrDefault,
         mdocDocType = mdocDocType,
         vctValues = vctValues,
         claims = requestedClaims,

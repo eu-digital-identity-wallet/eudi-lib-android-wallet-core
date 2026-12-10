@@ -36,9 +36,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 import org.multipaz.openid.dcql.DcqlClaimSet
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialSelection
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentSelection
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.JsonRequestedClaim
 import org.multipaz.request.RequestedClaim
 import kotlin.test.assertEquals
@@ -71,7 +71,7 @@ class DcqlSelectionValidatorTest {
             ),
         )
 
-        val selection = CredentialSelection(
+        val selection = PresentmentSelection(
             matches = listOf(matchFor(pidId, requiredClaims = listOf(claimGivenName, claimFamilyName))),
         )
 
@@ -94,7 +94,7 @@ class DcqlSelectionValidatorTest {
             ),
         )
 
-        val selection = CredentialSelection(matches = emptyList())
+        val selection = PresentmentSelection(matches = emptyList())
 
         val error = validateSelection(selection, dcql)
         assertNotNull(error)
@@ -121,7 +121,7 @@ class DcqlSelectionValidatorTest {
         )
 
         // The user kept only given_name; family_name was deselected.
-        val selection = CredentialSelection(
+        val selection = PresentmentSelection(
             matches = listOf(
                 matchFor(
                     queryId = pidId,
@@ -166,7 +166,7 @@ class DcqlSelectionValidatorTest {
         )
 
         // The user deselected age_over_18 but kept birth_date — the second claim_set is satisfied.
-        val selection = CredentialSelection(
+        val selection = PresentmentSelection(
             matches = listOf(
                 matchFor(
                     queryId = pidId,
@@ -214,7 +214,7 @@ class DcqlSelectionValidatorTest {
         )
 
         // Neither age_over_18 nor birth_date is in the disclosed set.
-        val selection = CredentialSelection(
+        val selection = PresentmentSelection(
             matches = listOf(
                 matchFor(
                     queryId = pidId,
@@ -264,7 +264,7 @@ class DcqlSelectionValidatorTest {
         )
 
         // Only the required set has a match; the optional photo set is left empty.
-        val selection = CredentialSelection(
+        val selection = PresentmentSelection(
             matches = listOf(matchFor(pidId, requiredClaims = listOf(claimGivenName))),
         )
 
@@ -309,7 +309,7 @@ class DcqlSelectionValidatorTest {
             ),
         )
 
-        val selection = CredentialSelection(matches = emptyList())
+        val selection = PresentmentSelection(matches = emptyList())
 
         val error = validateSelection(selection, dcql)
         assertNotNull(error)
@@ -356,7 +356,7 @@ class DcqlSelectionValidatorTest {
         requiredClaims: List<RequestedClaim>,
         disclosedClaims: List<RequestedClaim> = requiredClaims,
         queryClaimSets: List<DcqlClaimSet> = emptyList(),
-    ): CredentialPresentmentSetOptionMemberMatch {
+    ): PresentmentCredentialMatch {
         val credentialQuery = mockk<DcqlCredentialQuery>(relaxed = true) {
             every { id } returns queryId.value
             every { claims } returns requiredClaims
@@ -365,7 +365,7 @@ class DcqlSelectionValidatorTest {
         val claimsMap: Map<RequestedClaim, org.multipaz.claim.Claim> =
             disclosedClaims.associateWith { mockk(relaxed = true) }
         return mockk {
-            every { source } returns CredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
+            every { source } returns PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
             every { claims } returns claimsMap
         }
     }

@@ -20,12 +20,11 @@ import eu.europa.ec.eudi.openid4vp.dcql.QueryId
 import io.mockk.every
 import io.mockk.mockk
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOption
-import org.multipaz.presentment.CredentialPresentmentSetOptionMember
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentUseCase
+import org.multipaz.presentment.PresentmentUseCaseSolution
+import org.multipaz.presentment.PresentmentCredentialMatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -33,7 +32,8 @@ import kotlin.test.assertTrue
 /**
  * Tests for [buildMultipleAwareSelections]. Covers how the per-query `multiple` flag
  * shapes the list of options, the default when the flag is missing, mixed flags across
- * queries, and how optional and multi-option sets are handled.
+ * queries, how optional and multi-option use cases are handled, and options whose solutions
+ * are not every combination of their matches.
  */
 class DcqlSelectionBuilderTest {
 
@@ -97,10 +97,10 @@ class DcqlSelectionBuilderTest {
         val pidB = matchWithQueryId(QueryId("pid"))
         val mdlA = matchWithQueryId(QueryId("mdl"))
         val mdlB = matchWithQueryId(QueryId("mdl"))
-        val data = CredentialQueryResult(
-            credentialSets = listOf(
-                singleOptionSet(optional = false, matches = listOf(pidA, pidB)),
-                singleOptionSet(optional = false, matches = listOf(mdlA, mdlB)),
+        val data = PresentmentData(
+            useCases = listOf(
+                singleQueryUseCase(optional = false, matches = listOf(pidA, pidB)),
+                singleQueryUseCase(optional = false, matches = listOf(mdlA, mdlB)),
             ),
         )
 
@@ -133,14 +133,14 @@ class DcqlSelectionBuilderTest {
         assertEquals(listOf(mdlA), selections.single().matches)
     }
 
-    /** An optional set with `multiple = true` produces two options: skip the set, or include all its matches. */
+    /** An optional use case with `multiple = true` produces two options: skip it, or include all its matches. */
     @Test
-    fun `optional set with multiple=true emits both skip and bundle variants`() {
+    fun `optional use case with multiple=true emits both skip and bundle variants`() {
         val loyaltyA = matchWithQueryId(QueryId("loyalty"))
         val loyaltyB = matchWithQueryId(QueryId("loyalty"))
-        val data = CredentialQueryResult(
-            credentialSets = listOf(
-                singleOptionSet(optional = true, matches = listOf(loyaltyA, loyaltyB)),
+        val data = PresentmentData(
+            useCases = listOf(
+                singleQueryUseCase(optional = true, matches = listOf(loyaltyA, loyaltyB)),
             ),
         )
 
@@ -158,30 +158,23 @@ class DcqlSelectionBuilderTest {
     }
 
     /**
-     * In a set with two options, each option produces its own entry in the output. The
+     * In a use case with two options, each option produces its own entry in the output. The
      * `multiple` flag is still applied within each option to the matches of the query it
      * refers to.
      */
     @Test
-    fun `set with multiple options applies multiple flag inside each option`() {
+    fun `use case with multiple options applies multiple flag inside each option`() {
         val optionAMdlA = matchWithQueryId(QueryId("mdl"))
         val optionAMdlB = matchWithQueryId(QueryId("mdl"))
         val optionBPidA = matchWithQueryId(QueryId("pid"))
-        val data = CredentialQueryResult(
-            credentialSets = listOf(
-                CredentialPresentmentSet(
+        val data = PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
                     optional = false,
-                    options = listOf(
-                        CredentialPresentmentSetOption(
-                            members = listOf(
-                                CredentialPresentmentSetOptionMember(matches = listOf(optionAMdlA, optionAMdlB)),
-                            ),
-                        ),
-                        CredentialPresentmentSetOption(
-                            members = listOf(
-                                CredentialPresentmentSetOptionMember(matches = listOf(optionBPidA)),
-                            ),
-                        ),
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(optionAMdlA), optionIndex = 0),
+                        PresentmentUseCaseSolution(matches = listOf(optionAMdlB), optionIndex = 0),
+                        PresentmentUseCaseSolution(matches = listOf(optionBPidA), optionIndex = 1),
                     ),
                 ),
             ),
@@ -201,39 +194,189 @@ class DcqlSelectionBuilderTest {
         assertTrue(listOf(optionBPidA) in flattened, "pid option keeps single match")
     }
 
+    /**
+     * An option with two queries has one solution per combination of their matches. The
+     * candidates of each query are taken from its position in the solutions, so the `multiple`
+     * flag still applies per query.
+     */
+    @Test
+    fun `option with two queries applies multiple flag per query`() {
+        val pidA = matchWithQueryId(QueryId("pid"))
+        val pidB = matchWithQueryId(QueryId("pid"))
+        val mdlA = matchWithQueryId(QueryId("mdl"))
+        val mdlB = matchWithQueryId(QueryId("mdl"))
+        val data = PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
+                    optional = false,
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(pidA, mdlA)),
+                        PresentmentUseCaseSolution(matches = listOf(pidA, mdlB)),
+                        PresentmentUseCaseSolution(matches = listOf(pidB, mdlA)),
+                        PresentmentUseCaseSolution(matches = listOf(pidB, mdlB)),
+                    ),
+                ),
+            ),
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(
+                QueryId("pid") to false,
+                QueryId("mdl") to true,
+            ),
+        )
+
+        assertEquals(
+            listOf(listOf(pidA, mdlA, mdlB), listOf(pidB, mdlA, mdlB)),
+            selections.map { it.matches },
+        )
+    }
+
+    /** An option whose solutions are not every combination offers only those solutions. */
+    @Test
+    fun `option offers only the combinations its solutions hold`() {
+        val pidA = matchWithQueryId(QueryId("pid"))
+        val pidB = matchWithQueryId(QueryId("pid"))
+        val mdlA = matchWithQueryId(QueryId("mdl"))
+        val mdlB = matchWithQueryId(QueryId("mdl"))
+        val data = PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
+                    optional = false,
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(pidA, mdlA)),
+                        PresentmentUseCaseSolution(matches = listOf(pidB, mdlB)),
+                    ),
+                ),
+            ),
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("mdl") to false),
+        )
+
+        assertEquals(listOf(listOf(pidA, mdlA), listOf(pidB, mdlB)), selections.map { it.matches })
+    }
+
+    /**
+     * `multiple = true` merges only the solutions that share the matches of the
+     * `multiple = false` queries.
+     */
+    @Test
+    fun `multiple=true merges only solutions that share the other matches`() {
+        val pidA = matchWithQueryId(QueryId("pid"))
+        val pidB = matchWithQueryId(QueryId("pid"))
+        val diplomaA = matchWithQueryId(QueryId("diploma"))
+        val diplomaB = matchWithQueryId(QueryId("diploma"))
+        val data = PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
+                    optional = false,
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(pidA, diplomaA)),
+                        PresentmentUseCaseSolution(matches = listOf(pidB, diplomaB)),
+                    ),
+                ),
+            ),
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("diploma") to true),
+        )
+
+        assertEquals(
+            listOf(listOf(pidA, diplomaA), listOf(pidB, diplomaB)),
+            selections.map { it.matches },
+        )
+    }
+
+    /**
+     * Solutions of different queries in the same option stay separate options, whichever
+     * comes first, even when the extra query has `multiple = true`.
+     */
+    @Test
+    fun `solutions of different lengths in one option stay separate`() {
+        val pid = matchWithQueryId(QueryId("pid"))
+        val loyalty = matchWithQueryId(QueryId("loyalty"))
+        val pidOnly = PresentmentUseCaseSolution(matches = listOf(pid))
+        val pidAndLoyalty = PresentmentUseCaseSolution(matches = listOf(pid, loyalty))
+
+        for (solutions in listOf(listOf(pidOnly, pidAndLoyalty), listOf(pidAndLoyalty, pidOnly))) {
+            val data = PresentmentData(
+                useCases = listOf(PresentmentUseCase(optional = false, solutions = solutions)),
+            )
+
+            val selections = buildMultipleAwareSelections(
+                data = data,
+                multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("loyalty") to true),
+            )
+
+            assertEquals(solutions.map { it.matches }, selections.map { it.matches })
+        }
+    }
+
+    /** Solutions in the same option whose `multiple = true` queries differ are not merged. */
+    @Test
+    fun `solutions with different multiple queries in one option stay separate`() {
+        val pid = matchWithQueryId(QueryId("pid"))
+        val loyalty = matchWithQueryId(QueryId("loyalty"))
+        val diploma = matchWithQueryId(QueryId("diploma"))
+        val data = PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
+                    optional = false,
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(pid, loyalty)),
+                        PresentmentUseCaseSolution(matches = listOf(pid, diploma)),
+                    ),
+                ),
+            ),
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(
+                QueryId("pid") to false,
+                QueryId("loyalty") to true,
+                QueryId("diploma") to true,
+            ),
+        )
+
+        assertEquals(listOf(listOf(pid, loyalty), listOf(pid, diploma)), selections.map { it.matches })
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     /**
      * Build a mock match whose source reports the given [QueryId]. That is the only field
      * the function under test reads from the match, so the rest is left as a plain mock.
      */
-    private fun matchWithQueryId(queryId: QueryId): CredentialPresentmentSetOptionMemberMatch {
+    private fun matchWithQueryId(queryId: QueryId): PresentmentCredentialMatch {
         val credentialQuery = mockk<DcqlCredentialQuery> {
             every { id } returns queryId.value
         }
-        return mockk<CredentialPresentmentSetOptionMemberMatch> {
-            every { source } returns CredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
+        return mockk<PresentmentCredentialMatch> {
+            every { source } returns PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
         }
     }
 
-    /** Builds the default DCQL layout: one set with one option that has one member. */
+    /** Builds the default DCQL layout: one use case for one query. */
     private fun oneSetOneOption(
-        matches: List<CredentialPresentmentSetOptionMemberMatch>,
+        matches: List<PresentmentCredentialMatch>,
         optional: Boolean = false,
-    ): CredentialQueryResult = CredentialQueryResult(
-        credentialSets = listOf(singleOptionSet(optional = optional, matches = matches)),
+    ): PresentmentData = PresentmentData(
+        useCases = listOf(singleQueryUseCase(optional = optional, matches = matches)),
     )
 
-    /** Builds a [CredentialPresentmentSet] that has one option containing one member. */
-    private fun singleOptionSet(
+    /** Builds a [PresentmentUseCase] for one query, with one solution per match. */
+    private fun singleQueryUseCase(
         optional: Boolean,
-        matches: List<CredentialPresentmentSetOptionMemberMatch>,
-    ): CredentialPresentmentSet = CredentialPresentmentSet(
+        matches: List<PresentmentCredentialMatch>,
+    ): PresentmentUseCase = PresentmentUseCase(
         optional = optional,
-        options = listOf(
-            CredentialPresentmentSetOption(
-                members = listOf(CredentialPresentmentSetOptionMember(matches = matches)),
-            ),
-        ),
+        solutions = matches.map { PresentmentUseCaseSolution(matches = listOf(it)) },
     )
 }

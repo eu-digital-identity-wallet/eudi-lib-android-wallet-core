@@ -62,10 +62,10 @@ import org.multipaz.claim.Claim
 import org.multipaz.claim.JsonClaim
 import org.multipaz.claim.findMatchingClaim
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialQueryResult
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentData
 import org.multipaz.presentment.TransactionData as ParsedTransactionData
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.JsonRequestedClaim
 import org.multipaz.request.Requester
 import org.multipaz.request.RequestedClaim
@@ -80,7 +80,7 @@ import org.multipaz.sdjwt.credential.SdJwtVcCredential
  *  - resolves the claims to disclose per the query's `claims` and `claim_sets` rules
  *    (DCQL §6.4.1 first-match semantics over `claim_sets`);
  *  - hands the resulting matches to [CredentialSetsMatcher] which applies
- *    `credential_sets` rules and produces the [CredentialQueryResult] tree consumed
+ *    `credential_sets` rules and produces the [PresentmentData] consumed
  *    by [ProcessedDcqlRequest] for the presentation step.
  *
  * @property documentManager Provides access to documents stored in the wallet.
@@ -167,7 +167,7 @@ class DcqlRequestProcessor(
             )
 
             // Find candidate matches for each credential query.
-            val candidatesByQueryId: Map<QueryId, List<CredentialPresentmentSetOptionMemberMatch>> =
+            val candidatesByQueryId: Map<QueryId, List<PresentmentCredentialMatch>> =
                 credentials.value.associate { query ->
                     query.id to findMatchesForQuery(query)
                 }
@@ -184,8 +184,8 @@ class DcqlRequestProcessor(
             val multipleByQueryId: Map<QueryId, Boolean> = credentials.value
                 .associate { query -> query.id to query.multipleOrDefault }
 
-            // Apply credential_sets rules to produce the presentment tree.
-            val sets = credentialSetsMatcher.toCredentialPresentmentSets(
+            // Apply credential_sets rules to produce the use cases.
+            val useCases = credentialSetsMatcher.toPresentmentUseCases(
                 credentials = credentials,
                 credentialSets = credentialSets,
                 matchesByQueryId = matchesByQueryId,
@@ -194,7 +194,7 @@ class DcqlRequestProcessor(
             ProcessedDcqlRequest(
                 resolvedRequestObject = request.resolvedRequestObject,
                 documentManager = documentManager,
-                presentmentData = CredentialQueryResult(sets),
+                presentmentData = PresentmentData(useCases = useCases),
                 requester = requester,
                 trustMetadata = trustMetadata,
                 msoMdocNonce = generateJarmNonce(),
@@ -238,14 +238,14 @@ class DcqlRequestProcessor(
     }
 
     /**
-     * Produces candidate [CredentialPresentmentSetOptionMemberMatch]es for a single
+     * Produces candidate [PresentmentCredentialMatch]es for a single
      * [CredentialQuery]. A document is included only when its credential satisfies the
      * verifier's claim requirements, with [resolveClaimsToDisclose] applying
      * `claim_sets` first-match semantics (DCQL §6.4.1).
      */
     private suspend fun findMatchesForQuery(
         query: CredentialQuery
-    ): List<CredentialPresentmentSetOptionMemberMatch> {
+    ): List<PresentmentCredentialMatch> {
         val dcqlQuery: DcqlCredentialQuery = query.toDcqlCredentialQuery()
         val candidates: List<IssuedDocument> = candidateDocumentsForQuery(query)
 
@@ -285,10 +285,10 @@ class DcqlRequestProcessor(
             val matchedClaims: Map<RequestedClaim, Claim> =
                 resolveClaimsToDisclose(dcqlQuery, credClaims, sdJwt) ?: return@mapNotNull null
 
-            CredentialPresentmentSetOptionMemberMatch(
+            PresentmentCredentialMatch(
                 credential = secureCred,
                 claims = matchedClaims,
-                source = CredentialMatchSourceOpenID4VP(credentialQuery = dcqlQuery),
+                source = PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = dcqlQuery),
                 transactionData = emptyList(),
             )
         }
@@ -331,9 +331,9 @@ class DcqlRequestProcessor(
      * @throws IllegalArgumentException when no referenced Credential can authorize a transaction
      * data
      */
-    private suspend fun Map<QueryId, List<CredentialPresentmentSetOptionMemberMatch>>.withTransactionData(
+    private suspend fun Map<QueryId, List<PresentmentCredentialMatch>>.withTransactionData(
         transactionData: List<Pair<TransactionData, ParsedTransactionData<*>>>
-    ): Map<QueryId, List<CredentialPresentmentSetOptionMemberMatch>> {
+    ): Map<QueryId, List<PresentmentCredentialMatch>> {
         if (transactionData.isEmpty()) return this
 
         val matches = toMutableMap()

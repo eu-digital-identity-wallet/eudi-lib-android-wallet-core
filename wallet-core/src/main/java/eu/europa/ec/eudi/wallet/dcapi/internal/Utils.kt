@@ -30,10 +30,7 @@ import androidx.credentials.provider.ProviderGetCredentialRequest
 import androidx.credentials.registry.provider.selectedCredentialSet
 import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOption
-import org.multipaz.presentment.CredentialPresentmentSetOptionMember
+import org.multipaz.presentment.PresentmentData
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Locale
@@ -223,29 +220,21 @@ internal fun ProviderGetCredentialRequest.resolveDcApiRequest(
 }
 
 /**
- * Walks a [CredentialQueryResult] tree and keeps only matches whose underlying
- * `Credential.document.identifier` is in [credentialIds]. Empty members / options / sets
- * are pruned, so the result contains exactly the requested document(s).
+ * Keeps only the solutions whose matches all have their underlying
+ * `Credential.document.identifier` in [credentialIds]. Use cases without solutions are
+ * pruned, so the result contains exactly the requested document(s).
  */
-internal fun CredentialQueryResult.filterByCredentialIds(
+internal fun PresentmentData.filterByCredentialIds(
     credentialIds: Set<String>,
-): CredentialQueryResult {
-    val sets = credentialSets.mapNotNull { set ->
-        val options = set.options.mapNotNull { option ->
-            val members = option.members.map { member ->
-                CredentialPresentmentSetOptionMember(
-                    matches = member.matches.filter {
-                        it.credential.document.identifier in credentialIds
-                    }
-                )
-            }
-            if (members.any { it.matches.isEmpty() }) null
-            else CredentialPresentmentSetOption(members = members)
+): PresentmentData {
+    val useCases = useCases.mapNotNull { useCase ->
+        val solutions = useCase.solutions.filter { solution ->
+            solution.matches.all { it.credential.document.identifier in credentialIds }
         }
-        if (options.isEmpty()) null
-        else CredentialPresentmentSet(optional = false, options = options)
+        if (solutions.isEmpty()) null
+        else useCase.copy(optional = false, solutions = solutions)
     }
-    return CredentialQueryResult(sets)
+    return PresentmentData(useCases = useCases)
 }
 
 /**

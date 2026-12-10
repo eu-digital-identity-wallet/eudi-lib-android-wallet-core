@@ -36,9 +36,9 @@ import org.multipaz.cbor.Cbor
 import org.multipaz.mdoc.response.DeviceResponseGenerator
 import org.multipaz.mdoc.response.MdocDocument
 import org.multipaz.mdoc.zkp.ZkSystemRepository
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.Requester
 import org.multipaz.securearea.KeyUnlockData
@@ -48,9 +48,9 @@ import org.multipaz.util.Constants
 /**
  * Implementation of [RequestProcessor.ProcessedRequest.Success] for ISO 18013-5 device requests.
  *
- * Holds the parsed request state — the [CredentialQueryResult] tree plus the
+ * Holds the parsed request state — the [PresentmentData] plus the
  * resolved [Requester] and optional [TrustMetadata] — and produces a signed `DeviceResponse`
- * for the user-confirmed [CredentialSelection] via [generateResponse].
+ * for the user-confirmed [PresentmentSelection] via [generateResponse].
  *
  * `trustMetadata != null` means that the whole request is covered by trusted reader
  * authentication: a trusted `readerAuthAll` signature, or a trusted `readerAuth` on every
@@ -65,8 +65,8 @@ import org.multipaz.util.Constants
  * @property readerAuthFailed whether reader authentication is present but not trusted.
  *   [ReaderAuthPolicy.EnforceIfPresent] rejects the request when it is `true`.
  * @property zkSystemRepository optional ZKP system repository — when set, the response
- *   generation will attempt to produce a ZK proof for any [CredentialMatchSourceIso18013]
- *   carrying a `zkRequest` on its [docRequest][CredentialMatchSourceIso18013.docRequest].
+ *   generation will attempt to produce a ZK proof for any [PresentmentCredentialMatchSourceIso18013]
+ *   carrying a `zkRequest` on its [docRequest][PresentmentCredentialMatchSourceIso18013.docRequest].
  * @property zkResponsePolicy what to do if ZK proof generation fails after a compatible
  *   system was matched — strict failure vs. fallback to a regular full-disclosure document.
  * @param wrpRegistration the resolved relying party registration information; null when no
@@ -75,7 +75,7 @@ import org.multipaz.util.Constants
 class ProcessedDeviceRequest(
     private val documentManager: DocumentManager,
     private val sessionTranscript: ByteArray,
-    presentmentData: CredentialQueryResult,
+    presentmentData: PresentmentData,
     requester: Requester,
     trustMetadata: TrustMetadata?,
     private val readerAuthPolicy: ReaderAuthPolicy,
@@ -95,7 +95,7 @@ class ProcessedDeviceRequest(
      * UI shows them on a single screen; the user can select which credentials to share
      * before [generateResponse] is called.
      */
-    override val presentmentSelections: List<CredentialSelection> by lazy {
+    override val presentmentSelections: List<PresentmentSelection> by lazy {
         listOf(presentmentData.flattenToSingleSelection())
     }
 
@@ -108,7 +108,7 @@ class ProcessedDeviceRequest(
      *    reader trust), an empty [DeviceResponse] with `STATUS_GENERAL_ERROR` is returned
      *    and no documents are signed.
      *  - Otherwise, each match in [selection] is processed:
-     *    - the source must be [CredentialMatchSourceIso18013]; other sources are skipped silently;
+     *    - the source must be [PresentmentCredentialMatchSourceIso18013]; other sources are skipped silently;
      *    - the `Credential` is resolved back to its [IssuedDocument];
      *    - per-credential unlock data is looked up in [keyUnlockData] keyed by
      *      `match.credential.identifier`;
@@ -116,7 +116,7 @@ class ProcessedDeviceRequest(
      *      a ZK document is added — falling back to a regular response according to
      *      [zkResponsePolicy] when proof generation fails.
      *
-     * @param selection the user-confirmed [CredentialSelection]; each match's
+     * @param selection the user-confirmed [PresentmentSelection]; each match's
      *   `claims` map is expected to already reflect the user's disclosure choice.
      * @param keyUnlockData per-credential unlock data, keyed by `match.credential.identifier`.
      *   Empty when no credential keys require unlocking.
@@ -124,7 +124,7 @@ class ProcessedDeviceRequest(
      *   [ResponseResult.Failure] if any per-match generation throws.
      */
     override suspend fun generateResponse(
-        selection: CredentialSelection,
+        selection: PresentmentSelection,
         keyUnlockData: Map<String, KeyUnlockData>
     ): ResponseResult {
         return try {
@@ -151,7 +151,7 @@ class ProcessedDeviceRequest(
             val documentIds = mutableListOf<DocumentId>()
 
             for (match in selection.matches) {
-                val source = match.source as? CredentialMatchSourceIso18013 ?: continue
+                val source = match.source as? PresentmentCredentialMatchSourceIso18013 ?: continue
                 val docRequest = source.docRequest
 
                 val issuedDocument = match.credential.requireIssuedDocument(documentManager)

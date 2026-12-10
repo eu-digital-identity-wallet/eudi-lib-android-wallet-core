@@ -16,21 +16,25 @@
 
 package eu.europa.ec.eudi.iso18013.transfer.internal
 
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialSelection
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentSelection
+import org.multipaz.presentment.PresentmentCredentialMatch
 
 /**
- * Returns one option that gathers every credential the wallet has for the request.
+ * Returns one selection that gathers every credential the wallet has for the request.
  *
- * Currently, in an ISO 18013-5 presentment each set carries exactly one option, so
- * this collects all the matches under that option.
+ * For each use case it takes the matches of the solutions of the first option. In an
+ * ISO 18013-5 presentment each use case has one option, with one solution per credential.
  */
-internal fun CredentialQueryResult.flattenToSingleSelection(): CredentialSelection {
-    val allMatches: List<CredentialPresentmentSetOptionMemberMatch> = credentialSets
-        .flatMap { set ->
-            val firstOption = set.options.firstOrNull() ?: return@flatMap emptyList()
-            firstOption.members.flatMap { it.matches }
+internal fun PresentmentData.flattenToSingleSelection(): PresentmentSelection {
+    val allMatches: List<PresentmentCredentialMatch> = useCases
+        .flatMap { useCase ->
+            val firstOption = useCase.solutions.firstOrNull()?.optionIndex
+                ?: return@flatMap emptyList()
+            useCase.solutions
+                .filter { it.optionIndex == firstOption }
+                .flatMap { it.matches }
+                .distinct()
         }
-    return CredentialSelection(matches = allMatches)
+    return PresentmentSelection(matches = allMatches)
 }

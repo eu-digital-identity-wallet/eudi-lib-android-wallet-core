@@ -199,16 +199,15 @@ class DcqlRequestProcessorHolderBindingTest {
      * issuer-signed JWT's `cnf` claim via pure JSON parsing — the signature is not
      * verified, so an arbitrary placeholder suffices for these tests.
      *
-     * When [includeCnf] is true the body carries a `cnf.jwk` with valid P-256 JWK
-     * structure (32-byte zero coordinates — multipaz parses them without checking
-     * they lie on the curve).
+     * When [includeCnf] is true the body carries a `cnf.jwk` with a P-256 public key.
      */
     private fun buildSdJwtCompactSerialization(includeCnf: Boolean): String {
         val header = """{"alg":"ES256","typ":"vc+sd-jwt"}"""
-        val zeroCoord = Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(ByteArray(32))
+        // A point on P-256: multipaz rejects a `cnf` key that is not on its curve.
+        val x = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
+        val y = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
         val body = if (includeCnf) {
-            """{"iss":"https://issuer.example","cnf":{"jwk":{"kty":"EC","crv":"P-256","x":"$zeroCoord","y":"$zeroCoord"}}}"""
+            """{"iss":"https://issuer.example","cnf":{"jwk":{"kty":"EC","crv":"P-256","x":"$x","y":"$y"}}}"""
         } else {
             """{"iss":"https://issuer.example"}"""
         }
@@ -279,8 +278,7 @@ class DcqlRequestProcessorHolderBindingTest {
     )
 
     private fun ProcessedDcqlRequest.flatMatches() =
-        presentmentData.credentialSets
-            .flatMap { it.options }
-            .flatMap { it.members }
+        presentmentData.useCases
+            .flatMap { it.solutions }
             .flatMap { it.matches }
 }

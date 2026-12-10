@@ -24,7 +24,7 @@ import eu.europa.ec.eudi.wallet.document.internal.getEmbeddedCBORObject
 import eu.europa.ec.eudi.wallet.document.internal.withTag24
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.util.io.pem.PemReader
-import org.multipaz.crypto.EcPublicKey
+import org.multipaz.crypto.PublicKey
 import org.multipaz.mdoc.mso.MobileSecurityObjectGenerator
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -86,7 +86,7 @@ val PrivateKey.oneKey
 fun generateMso(
     digestAlg: String,
     docType: String,
-    authKey: EcPublicKey,
+    authKey: PublicKey,
     nameSpaces: CBORObject,
 ) =
     MobileSecurityObjectGenerator(org.multipaz.crypto.Algorithm.fromHashAlgorithmIdentifier(digestAlg), docType, authKey)

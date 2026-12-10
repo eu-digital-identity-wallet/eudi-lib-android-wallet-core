@@ -286,11 +286,15 @@ class IssuedDocument(
         val provider = keyUnlockData.asProvider()
         return withContext(provider) {
             consumingCredential {
-                secureArea.sign(
+                val signature = secureArea.sign(
                     alias = alias,
                     dataToSign = dataToSign,
                     unlockReason = Reason.Unspecified
                 )
+                check(signature is EcSignature) {
+                    "Expected an EC signature, got ${signature::class.simpleName}"
+                }
+                signature
             }
         }
     }
@@ -319,7 +323,7 @@ class IssuedDocument(
                     alias = alias,
                     otherKey = otherPublicKey.toEcPublicKey,
                     unlockReason = Reason.Unspecified
-                )
+                ).use { it.toByteArray() }
             }
         }
     }

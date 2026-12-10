@@ -25,6 +25,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.multipaz.credential.SecureAreaBoundCredential
+import org.multipaz.crypto.EcPublicKey
 import org.multipaz.crypto.javaPublicKey
 import org.multipaz.sdjwt.SdJwt
 import org.multipaz.sdjwt.credential.SdJwtVcCredential
@@ -73,7 +74,9 @@ class SdJwtVcCredentialCertifier : CredentialCertification {
         val sdjwtVcPk = KeyConverter.toJavaKeys(listOf(jwk)).first()
             ?: throw IllegalArgumentException("Invalid public key in SD-JWT VC 'cnf' claim")
 
-        if (credential.secureArea.getKeyInfo(credential.alias).publicKey.javaPublicKey != sdjwtVcPk) {
+        val credentialPk = credential.secureArea.getKeyInfo(credential.alias).publicKey
+        require(credentialPk is EcPublicKey) { "Credential key is not an EC key" }
+        if (credentialPk.javaPublicKey != sdjwtVcPk) {
             throw IllegalArgumentException("Public key in SD-JWT VC does not match the one in the request")
         }
 
