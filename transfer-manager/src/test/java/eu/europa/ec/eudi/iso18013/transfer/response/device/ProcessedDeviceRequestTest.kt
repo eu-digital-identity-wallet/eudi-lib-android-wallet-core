@@ -259,8 +259,8 @@ class ProcessedDeviceRequestTest {
     }
 
     @Test
-    fun `presentmentSelections bundles every match of the same member into one selection`() {
-        // Two stored credentials of the same docType (e.g. two PIDs) appear together in
+    fun `presentmentSelections bundles every solution of a use case into one selection`() {
+        // Two stored credentials of the same docType (e.g. two mDLs) appear together in
         // one selection — the consent UI presents both on one screen.
         val mdlA = mockMatch()
         val mdlB = mockMatch()

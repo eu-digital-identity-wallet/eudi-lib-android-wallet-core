@@ -25,22 +25,22 @@ import org.multipaz.presentment.PresentmentUseCase
 import org.multipaz.presentment.PresentmentUseCaseSolution
 
 /**
- * Builds the list of options the user can choose from, applying each query's
+ * Builds the list of choices the user can pick from, applying each query's
  * `multiple` flag:
- *  - `multiple = false` (default): each candidate credential becomes its own option.
- *  - `multiple = true`: all candidates of the query are grouped into one option.
+ *  - `multiple = false` (default): each candidate credential becomes its own choice.
+ *  - `multiple = true`: all candidates of the query are grouped into one choice.
  *
- * Within one option of a use case, solutions with the same queries and the same matches for
- * the `multiple = false` queries are merged into one option holding all their matches; every
- * other solution stays its own option. So each option is one solution or the union of such
- * solutions. Each query is matched back through the match source; missing sources are
- * treated as `multiple = false`.
- * Optional use cases add an extra "skip" option so the user can leave them out. The final
- * list combines the options across use cases.
+ * Within one `credential_sets` option of a use case, solutions with the same queries and the
+ * same matches for the `multiple = false` queries are merged into one choice holding all their
+ * matches; every other solution stays its own choice. So each choice is one solution or the
+ * union of such solutions. Each query is matched back through the match source; missing
+ * sources are treated as `multiple = false`.
+ * Optional use cases add an extra "skip" pick so the user can leave them out. The final
+ * list combines the picks across use cases.
  *
  * @param data the input presentment data.
  * @param multipleByQueryId the `multiple` flag per query (missing keys default to `false`).
- * @return the list of options, or an empty list when nothing can satisfy the request.
+ * @return the list of choices, or an empty list when nothing can satisfy the request.
  */
 internal fun buildMultipleAwareSelections(
     data: PresentmentData,
@@ -83,7 +83,7 @@ internal fun buildMultipleAwareSelections(
         useCase.solutions.groupBy { it.optionIndex }.values.forEach { addAll(picksForOption(it)) }
     }
 
-    // Combine the per-use-case picks into the final list of options.
+    // Combine the per-use-case picks into the final list of choices.
     val perUseCase = data.useCases.map { picksForUseCase(it) }
     return cartesianProduct(perUseCase).map { perUseCasePicks ->
         PresentmentSelection(matches = perUseCasePicks.flatten())
@@ -91,7 +91,7 @@ internal fun buildMultipleAwareSelections(
 }
 
 /**
- * Combines lists of options into every possible combination:
+ * Combines the lists into every combination that takes one element from each list:
  * `[[a, b], [c, d, e]] → [[a, c], [a, d], [a, e], [b, c], [b, d], [b, e]]`.
  *
  * Used internally by [buildMultipleAwareSelections]. An empty input gives back a single
