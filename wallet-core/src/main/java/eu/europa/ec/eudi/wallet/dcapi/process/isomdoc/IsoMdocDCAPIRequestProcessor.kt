@@ -101,7 +101,7 @@ class IsoMdocDCAPIRequestProcessor(
 
         val filteredPresentmentData = processedDeviceRequest.presentmentData
             .filterByCredentialIds(selectedIds)
-        if (filteredPresentmentData.credentialSets.isEmpty()) {
+        if (filteredPresentmentData.useCases.isEmpty()) {
             logger?.e(TAG, "No requested document found for credential IDs: $selectedIds")
             return RequestProcessor.ProcessedRequest.Failure(
                 DCAPIException("No requested document found for credential IDs: $selectedIds"),

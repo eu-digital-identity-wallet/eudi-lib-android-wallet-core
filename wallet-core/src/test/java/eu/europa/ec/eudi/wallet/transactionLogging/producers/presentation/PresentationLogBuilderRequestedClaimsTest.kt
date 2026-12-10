@@ -31,14 +31,13 @@ import org.multipaz.claim.Claim
 import org.multipaz.credential.Credential
 import org.multipaz.mdoc.request.DocRequest
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSource
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOption
-import org.multipaz.presentment.CredentialPresentmentSetOptionMember
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSource
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentUseCase
+import org.multipaz.presentment.PresentmentUseCaseSolution
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.JsonRequestedClaim
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.RequestedClaim
@@ -144,7 +143,7 @@ class PresentationLogBuilderRequestedClaimsTest {
         val log = builder.withRequest(
             builder.createEmptyPresentationLog(),
             request,
-            success(CredentialQueryResult(emptyList())),
+            success(PresentmentData(emptyList())),
         )
 
         val result = assertIs<TransactionResult.NotCompleted>(log.transactionResult)
@@ -159,7 +158,7 @@ class PresentationLogBuilderRequestedClaimsTest {
         val log = builder.withRequest(
             builder.createEmptyPresentationLog(),
             request,
-            success(CredentialQueryResult(emptyList())),
+            success(PresentmentData(emptyList())),
         )
 
         val result = assertIs<TransactionResult.NotCompleted>(log.transactionResult)
@@ -182,52 +181,48 @@ class PresentationLogBuilderRequestedClaimsTest {
 
     // ----- helpers ---------------------------------------------------------------------------
 
-    private fun success(data: CredentialQueryResult): RequestProcessor.ProcessedRequest.Success {
+    private fun success(data: PresentmentData): RequestProcessor.ProcessedRequest.Success {
         val processed = mockk<RequestProcessor.ProcessedRequest.Success>()
         every { processed.presentmentData } returns data
-        // withRequest reads presentmentSelections; derive it from the tree, like the real getter.
+        // withRequest reads presentmentSelections; derive it from the data, like the real getter.
         every { processed.presentmentSelections } returns data.getAllSelections()
         every { processed.getOrNull() } returns processed
         return processed
     }
 
     private fun matchOf(
-        source: CredentialMatchSource,
+        source: PresentmentCredentialMatchSource,
         claims: List<RequestedClaim>,
-    ): CredentialPresentmentSetOptionMemberMatch =
-        CredentialPresentmentSetOptionMemberMatch(
+    ): PresentmentCredentialMatch =
+        PresentmentCredentialMatch(
             credential = mockk<Credential>(relaxed = true),
             claims = claims.associateWith { mockk<Claim>(relaxed = true) },
             source = source,
             transactionData = emptyList(),
         )
 
-    private fun treeOf(vararg matches: CredentialPresentmentSetOptionMemberMatch): CredentialQueryResult =
-        CredentialQueryResult(
-            listOf(
-                CredentialPresentmentSet(
+    private fun treeOf(vararg matches: PresentmentCredentialMatch): PresentmentData =
+        PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
                     optional = false,
-                    options = listOf(
-                        CredentialPresentmentSetOption(
-                            members = listOf(CredentialPresentmentSetOptionMember(matches = matches.toList())),
-                        ),
-                    ),
+                    solutions = matches.map { PresentmentUseCaseSolution(matches = listOf(it)) },
                 ),
             ),
         )
 
-    private fun mdocSource(docType: String): CredentialMatchSourceIso18013 {
+    private fun mdocSource(docType: String): PresentmentCredentialMatchSourceIso18013 {
         val docRequest = mockk<DocRequest>()
         every { docRequest.docType } returns docType
-        return CredentialMatchSourceIso18013(docRequest = docRequest)
+        return PresentmentCredentialMatchSourceIso18013(docRequest = docRequest)
     }
 
-    private fun sdJwtSource(vct: String): CredentialMatchSourceOpenID4VP {
+    private fun sdJwtSource(vct: String): PresentmentCredentialMatchSourceOpenID4VP {
         val query = mockk<DcqlCredentialQuery>()
         every { query.id } returns "query-$vct"
         every { query.mdocDocType } returns null
         every { query.vctValues } returns listOf(vct)
-        return CredentialMatchSourceOpenID4VP(credentialQuery = query)
+        return PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = query)
     }
 
     private fun mdocClaim(docType: String, namespace: String, element: String): MdocRequestedClaim =

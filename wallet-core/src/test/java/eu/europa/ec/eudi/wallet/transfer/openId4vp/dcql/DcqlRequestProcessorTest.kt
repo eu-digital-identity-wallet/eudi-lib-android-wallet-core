@@ -56,7 +56,7 @@ import org.multipaz.claim.MdocClaim
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.crypto.Algorithm
 import org.multipaz.crypto.AsymmetricKey
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.JsonRequestedClaim
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.sdjwt.SdJwt
@@ -75,7 +75,7 @@ import kotlin.test.assertTrue
  *
  * Concretely: when a `CredentialQuery` enumerates N claims and a candidate credential
  * in the wallet's store is missing any one of them, that credential must be excluded
- * from the resulting [CredentialQueryResult] tree — not surfaced with a partial
+ * from the resulting [PresentmentData] tree — not surfaced with a partial
  * set of disclosures.
  *
  * The companion positive test builds the same DCQL query against a credential that
@@ -90,7 +90,7 @@ class DcqlRequestProcessorTest {
      *
      * The wallet holds an mDL credential carrying only `family_name` and `given_name` —
      * `age_over_21` is absent. The processor must therefore produce no matches and the
-     * resulting presentment tree must be empty.
+     * resulting presentment data must be empty.
      */
     @Test
     fun `mdoc credential missing one of three required claims produces no matches`(): Unit = runBlocking {
@@ -132,19 +132,19 @@ class DcqlRequestProcessorTest {
         val processed = processor.process(buildOpenId4VpRequest(dcql))
 
         // Must surface as a Success (the request itself is valid) — but the presentment
-        // tree must be empty because no candidate credential satisfies all claims.
+        // data must be empty because no candidate credential satisfies all claims.
         val success = assertIs<ProcessedDcqlRequest>(processed)
         assertTrue(
-            success.presentmentData.credentialSets.isEmpty(),
+            success.presentmentData.useCases.isEmpty(),
             "Per OpenID4VP §6.4.1 MUST NOT, a credential missing any requested claim must " +
-                "not surface in the presentment tree. Found ${success.presentmentData.credentialSets.size} sets.",
+                "not surface in the presentment data. Found ${success.presentmentData.useCases.size} use cases.",
         )
     }
 
     /**
      * Positive control: the same DCQL request, but the wallet's credential carries **all**
      * three requested claims. The processor must surface this credential as a match in the
-     * resulting presentment tree.
+     * resulting presentment data.
      */
     @Test
     fun `mdoc credential carrying all three required claims surfaces as a match`(): Unit = runBlocking {
@@ -183,8 +183,8 @@ class DcqlRequestProcessorTest {
 
         val success = assertIs<ProcessedDcqlRequest>(processed)
         assertTrue(
-            success.presentmentData.credentialSets.isNotEmpty(),
-            "Credential satisfying all three claims must surface in the presentment tree",
+            success.presentmentData.useCases.isNotEmpty(),
+            "Credential satisfying all three claims must surface in the presentment data",
         )
     }
 
@@ -384,9 +384,9 @@ class DcqlRequestProcessorTest {
 
         val success = assertIs<ProcessedDcqlRequest>(processed)
         assertTrue(
-            success.presentmentData.credentialSets.isEmpty(),
+            success.presentmentData.useCases.isEmpty(),
             "A credential satisfying NO claim_set must not surface. " +
-                "Found ${success.presentmentData.credentialSets.size} credential sets.",
+                "Found ${success.presentmentData.useCases.size} use cases.",
         )
     }
 
@@ -551,7 +551,7 @@ class DcqlRequestProcessorTest {
      * §6.3 `values` filter negative case: same query as above, but the credential
      * carries `family_name = "Brown"`. The wallet must NOT surface this
      * credential — and per §6.4.2 "every credentials entry is required" the whole
-     * request becomes unsatisfiable, so the resulting presentment tree is empty.
+     * request becomes unsatisfiable, so the resulting presentment data is empty.
      */
     @Test
     fun `sdjwt top-level claim with values filter rejects when value is not in list`(): Unit = runBlocking {
@@ -933,15 +933,14 @@ class DcqlRequestProcessorTest {
     }
 
     /**
-     * Asserts that [processed]'s presentment tree contains no matches at all.
+     * Asserts that [processed]'s presentment data contains no matches at all.
      * Used by the values-filter negative-case tests: when the only credential the
      * wallet holds fails the filter, §6.4.2 makes the whole request unsatisfiable
-     * and the matcher must return an empty set of credential sets.
+     * and the matcher must return no use cases.
      */
     private fun assertNoMatches(processed: ProcessedDcqlRequest) {
         val matches = processed.presentmentData
-            .credentialSets.flatMap { it.options }
-            .flatMap { it.members }
+            .useCases.flatMap { it.solutions }
             .flatMap { it.matches }
         assertEquals(
             expected = 0,
@@ -1014,19 +1013,18 @@ class DcqlRequestProcessorTest {
     }
 
     /**
-     * Convenience walker over a [ProcessedDcqlRequest]'s presentment tree that asserts
+     * Convenience walker over a [ProcessedDcqlRequest]'s presentment data that asserts
      * exactly one match is surfaced and returns it. Several claim_sets tests assert the
      * shape of `match.claims` and would otherwise repeat the same flatten boilerplate.
      */
-    private fun ProcessedDcqlRequest.assertSingleMatch(): CredentialPresentmentSetOptionMemberMatch {
+    private fun ProcessedDcqlRequest.assertSingleMatch(): PresentmentCredentialMatch {
         val matches = presentmentData
-            .credentialSets.flatMap { it.options }
-            .flatMap { it.members }
+            .useCases.flatMap { it.solutions }
             .flatMap { it.matches }
         assertEquals(
             expected = 1,
             actual = matches.size,
-            message = "Expected exactly one match in the presentment tree; got ${matches.size}",
+            message = "Expected exactly one match in the presentment data; got ${matches.size}",
         )
         return matches.single()
     }

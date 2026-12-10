@@ -328,6 +328,19 @@ class DcqlQueryAdapterTest {
         assertEquals(listOf("c1", "c2"), dcqlQuery.claimSets[1].claimIdentifiers)
     }
 
+    /** The query's `multiple` flag is carried into [DcqlCredentialQuery.multiple]. */
+    @Test
+    fun `toDcqlCredentialQuery preserves multiple`() {
+        val query = CredentialQuery.mdoc(
+            id = QueryId("q1"),
+            msoMdocMeta = DCQLMetaMsoMdocExtensions(doctypeValue = MsoMdocDocType("doc.type")),
+            claims = listOf(ClaimsQuery.mdoc(namespace = "ns", claimName = "el1")),
+            multiple = true,
+        )
+
+        assertTrue(query.toDcqlCredentialQuery().multiple)
+    }
+
     /**
      * `ClaimId` is optional per spec: claims that are not referenced from any
      * `claim_sets` combination don't need an id. The adapter must propagate `null` ids

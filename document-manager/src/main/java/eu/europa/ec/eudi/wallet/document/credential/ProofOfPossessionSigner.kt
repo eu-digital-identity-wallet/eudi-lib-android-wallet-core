@@ -108,11 +108,15 @@ class ProofOfPossessionSignerImpl(
     ): EcSignature {
         val provider = keyUnlockData.asProvider()
         return withContext(provider) {
-            secureArea.sign(
+            val signature = secureArea.sign(
                 alias = keyAlias,
                 dataToSign = dataToSign,
                 unlockReason = Reason.Unspecified
             )
+            check(signature is EcSignature) {
+                "Expected an EC signature, got ${signature::class.simpleName}"
+            }
+            signature
         }
     }
 }

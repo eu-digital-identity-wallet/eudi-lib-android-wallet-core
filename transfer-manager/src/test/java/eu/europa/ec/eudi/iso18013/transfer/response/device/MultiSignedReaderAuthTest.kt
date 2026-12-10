@@ -38,6 +38,9 @@ import org.multipaz.crypto.Crypto
 import org.multipaz.crypto.EcCurve
 import org.multipaz.crypto.X500Name
 import org.multipaz.crypto.X509CertChain
+import org.multipaz.mdoc.request.DeviceRequestInfo
+import org.multipaz.mdoc.request.DocumentSet
+import org.multipaz.mdoc.request.UseCase
 import org.multipaz.mdoc.request.buildDeviceRequest
 import org.multipaz.mdoc.util.MdocUtil
 import java.security.cert.X509Certificate
@@ -124,7 +127,11 @@ class MultiSignedReaderAuthTest {
         val sessionTranscript = buildCborArray {
             add(Simple.NULL); add(Simple.NULL); add(byteArrayOf(1, 2, 3))
         }
-        val deviceRequest = buildDeviceRequest(sessionTranscript = sessionTranscript) {
+        // A request with readerAuthAll is version 1.1, which requires use cases.
+        val deviceRequest = buildDeviceRequest(
+            sessionTranscript = sessionTranscript,
+            deviceRequestInfo = allDocRequestsUseCase(1),
+        ) {
             addDocRequest(
                 docType = "org.iso.18013.5.1.mDL",
                 nameSpaces = mapOf("org.iso.18013.5.1" to mapOf("given_name" to false))
@@ -136,6 +143,17 @@ class MultiSignedReaderAuthTest {
             sessionTranscriptBytes = Cbor.encode(sessionTranscript)
         )
     }
+
+    /** A mandatory use case with one document set that references the first [count] DocRequests. */
+    private fun allDocRequestsUseCase(count: Int): DeviceRequestInfo = DeviceRequestInfo.fromValues(
+        useCases = listOf(
+            UseCase(
+                mandatory = true,
+                documentSets = listOf(DocumentSet(docRequestIds = (0 until count).toList())),
+                purposeHints = emptyMap(),
+            )
+        ),
+    )
 
     /** A trust store that accepts a chain only when its leaf has one of [trustedCommonNames]. */
     private fun trustStoreAccepting(vararg trustedCommonNames: String): ReaderTrustStore =

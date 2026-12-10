@@ -25,10 +25,11 @@ import org.multipaz.cbor.CborMap
 import org.multipaz.cbor.DataItem
 import org.multipaz.cbor.buildCborMap
 import org.multipaz.crypto.EcPublicKey
+import org.multipaz.crypto.PublicKey
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Extension property that converts an EcPublicKey to its CBOR-encoded representation.
+ * Extension property that converts a PublicKey to its CBOR-encoded representation.
  *
  * This property takes the public key, converts it to a COSE key format with no additional
  * parameters (empty map), and then encodes it using CBOR encoding. The resulting ByteArray
@@ -36,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @return ByteArray containing the CBOR-encoded representation of the public key in COSE key format
  */
-internal val EcPublicKey.toCoseBytes: ByteArray
+internal val PublicKey.toCoseBytes: ByteArray
     get() = Cbor.encode(this.toCoseKey(emptyMap()).toDataItem())
 
 /**

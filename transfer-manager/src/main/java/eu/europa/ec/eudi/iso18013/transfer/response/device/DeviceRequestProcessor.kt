@@ -38,12 +38,11 @@ import org.multipaz.crypto.javaX509Certificates
 import org.multipaz.mdoc.credential.MdocCredential
 import org.multipaz.mdoc.request.DocRequest
 import org.multipaz.mdoc.zkp.ZkSystemRepository
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOption
-import org.multipaz.presentment.CredentialPresentmentSetOptionMember
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentUseCase
+import org.multipaz.presentment.PresentmentUseCaseSolution
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.Iso18013RequesterIdentity
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.RequestedClaim
@@ -57,11 +56,10 @@ import org.multipaz.mdoc.request.DeviceRequest as MultipazDeviceRequest
 /**
  * Implementation of [RequestProcessor] for [DeviceRequest] (ISO 18013-5).
  *
- * Builds a [CredentialQueryResult] tree directly from the matched documents,
- * one [CredentialPresentmentSet] per parsed [DocRequest]. Each set has a single option /
- * single member containing all candidate credentials that have **at least one** of the
- * verifier's requested data elements (soft matching). Missing elements are simply omitted
- * from the resulting [CredentialPresentmentSetOptionMemberMatch.claims] map; the disclosure
+ * Builds a [PresentmentData] directly from the matched documents, one [PresentmentUseCase]
+ * per parsed [DocRequest]. Each use case has one solution per candidate credential that has
+ * **at least one** of the verifier's requested data elements (soft matching). Missing elements are simply omitted
+ * from the resulting [PresentmentCredentialMatch.claims] map; the disclosure
  * phase will produce an IssuerSigned only for the elements that were actually matched and
  * confirmed by the user, in line with ISO 18013-5 partial-response semantics.
  *
@@ -108,8 +106,8 @@ class DeviceRequestProcessor(
                 TrustMetadata(displayName = readerCertChain.cn.takeIf { it.isNotBlank() })
             } else null
 
-            val credentialSets = parsedRequest.docRequests.mapNotNull { docRequest ->
-                docRequest.toCredentialPresentmentSet(documentManager)
+            val useCases = parsedRequest.docRequests.mapNotNull { docRequest ->
+                docRequest.toPresentmentUseCase(documentManager)
             }
 
             // Validate the relying party registration certificate carried in the request, when a
@@ -137,7 +135,7 @@ class DeviceRequestProcessor(
             ProcessedDeviceRequest(
                 documentManager = documentManager,
                 sessionTranscript = request.sessionTranscriptBytes,
-                presentmentData = CredentialQueryResult(credentialSets),
+                presentmentData = PresentmentData(useCases = useCases),
                 requester = requester,
                 trustMetadata = trustMetadata,
                 zkSystemRepository = zkSystemRepository,
@@ -239,19 +237,19 @@ internal fun DocRequest.toRequestedDocument(): RequestedDocument =
     )
 
 /**
- * Build a [CredentialPresentmentSet] from a single ISO 18013-5 [DocRequest] against the
- * wallet's [documentManager], using soft matching: a candidate credential is included if
+ * Build a [PresentmentUseCase] from a single ISO 18013-5 [DocRequest] against the
+ * wallet's [documentManager], with one solution per candidate credential, using soft matching: a candidate credential is included if
  * it has **at least one** of the verifier's requested data elements. Missing elements are
- * simply omitted from [CredentialPresentmentSetOptionMemberMatch.claims]; the disclosure
+ * simply omitted from [PresentmentCredentialMatch.claims]; the disclosure
  * phase only signs over what the wallet can actually disclose (ISO 18013-5 partial-response
  * semantics). Returns `null` if no candidate credential has any matching element.
  *
  * @param documentManager source of candidate wallet documents — only documents whose
  *   `format` matches `docType` are considered.
  */
-internal suspend fun DocRequest.toCredentialPresentmentSet(
+internal suspend fun DocRequest.toPresentmentUseCase(
     documentManager: DocumentManager,
-): CredentialPresentmentSet? {
+): PresentmentUseCase? {
     val docType = docType
     val requestedClaims: List<MdocRequestedClaim> = nameSpaces
         .flatMap { (namespace, elements) ->
@@ -285,24 +283,19 @@ internal suspend fun DocRequest.toCredentialPresentmentSet(
         // Skip the credential only if it has none of the requested elements.
         if (matchedClaims.isEmpty()) return@mapNotNull null
 
-        CredentialPresentmentSetOptionMemberMatch(
+        PresentmentCredentialMatch(
             credential = secureCred,
             claims = matchedClaims,
-            source = CredentialMatchSourceIso18013(docRequest = this),
+            source = PresentmentCredentialMatchSourceIso18013(docRequest = this),
             transactionData = emptyList()
         )
     }
 
     if (matches.isEmpty()) return null
 
-    return CredentialPresentmentSet(
+    return PresentmentUseCase(
         optional = false,
-        options = listOf(
-            CredentialPresentmentSetOption(
-                members = listOf(
-                    CredentialPresentmentSetOptionMember(matches = matches)
-                )
-            )
-        )
+        solutions = matches.map { PresentmentUseCaseSolution(matches = listOf(it)) },
+        allowMultiple = docRequestInfo?.uniqueDocSetRequired == false
     )
 }

@@ -65,7 +65,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.multipaz.crypto.AsymmetricKey
 import org.multipaz.mdoc.response.DeviceResponseGenerator
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.presentment.PresentmentUnlockReason
 import org.multipaz.presentment.TransactionData as ParsedTransactionData
 import org.multipaz.request.JsonRequestedClaim
@@ -558,7 +558,7 @@ internal val EncryptionMethod.nimbus: com.nimbusds.jose.EncryptionMethod
  */
 internal suspend fun verifiablePresentationForSdJwtVc(
     resolvedRequestObject: ResolvedRequestObject,
-    match: CredentialPresentmentSetOptionMemberMatch,
+    match: PresentmentCredentialMatch,
     documentManager: DocumentManager,
     keyUnlockData: KeyUnlockData?,
     audience: String? = null,
@@ -610,7 +610,7 @@ internal suspend fun verifiablePresentationForSdJwtVc(
 
 /**
  * Builds a verifiable presentation for an MSO mdoc credential from a single
- * [CredentialPresentmentSetOptionMemberMatch].
+ * [PresentmentCredentialMatch].
  *
  * Produces a single-document `DeviceResponse` (status OK) bound to [sessionTranscript],
  * encoded as base64url for transport in OpenID4VP `vp_token`. Disclosed elements are
@@ -618,7 +618,7 @@ internal suspend fun verifiablePresentationForSdJwtVc(
  * set yields a minimal response.
  */
 internal suspend fun verifiablePresentationForMsoMdoc(
-    match: CredentialPresentmentSetOptionMemberMatch,
+    match: PresentmentCredentialMatch,
     documentManager: DocumentManager,
     sessionTranscript: ByteArray,
     keyUnlockData: KeyUnlockData?,

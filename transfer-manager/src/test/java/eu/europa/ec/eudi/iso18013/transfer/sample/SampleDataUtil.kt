@@ -22,7 +22,7 @@ import COSE.Sign1Message
 import com.upokecenter.cbor.CBORObject
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.util.io.pem.PemReader
-import org.multipaz.crypto.EcPublicKey
+import org.multipaz.crypto.PublicKey
 import org.multipaz.mdoc.mso.MobileSecurityObjectGenerator
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -90,7 +90,7 @@ internal val PrivateKey.oneKey
 internal fun generateMso(
     digestAlg: String,
     docType: String,
-    authKey: EcPublicKey,
+    authKey: PublicKey,
     nameSpaces: CBORObject,
 ) =
     MobileSecurityObjectGenerator(org.multipaz.crypto.Algorithm.fromHashAlgorithmIdentifier(digestAlg), docType, authKey)

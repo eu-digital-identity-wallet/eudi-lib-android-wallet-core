@@ -294,9 +294,8 @@ class DcqlRequestProcessorTransactionDataTest {
     }
 
     private fun ProcessedDcqlRequest.flatMatches() =
-        presentmentData.credentialSets
-            .flatMap { it.options }
-            .flatMap { it.members }
+        presentmentData.useCases
+            .flatMap { it.solutions }
             .flatMap { it.matches }
 
     private companion object {

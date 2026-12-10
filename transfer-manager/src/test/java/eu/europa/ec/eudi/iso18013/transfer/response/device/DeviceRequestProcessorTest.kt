@@ -32,8 +32,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.mockito.MockedStatic
 import org.multipaz.mdoc.response.DeviceResponseParser
-import org.multipaz.presentment.CredentialSelection
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentSelection
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.securearea.software.SoftwareKeyUnlockData
@@ -72,9 +72,9 @@ class DeviceRequestProcessorTest {
             val processed = processor.process(DeviceRequest)
 
             val success = assertIs<ProcessedDeviceRequest>(processed)
-            // One CredentialPresentmentSet per DocRequest (here: one) with one matching mDL.
-            val match = success.presentmentData.credentialSets.single()
-                .options.single().members.single().matches.single()
+            // One PresentmentUseCase per DocRequest (here: one) with one matching mDL.
+            val match = success.presentmentData.useCases.single()
+                .solutions.flatMap { it.matches }.single()
 
             val claimsByName = match.claims.keys
                 .filterIsInstance<MdocRequestedClaim>()
@@ -114,7 +114,7 @@ class DeviceRequestProcessorTest {
             val match = processed.firstMatch()
 
             // Full disclosure: the user confirms every matched claim.
-            val selection = CredentialSelection(matches = listOf(match))
+            val selection = PresentmentSelection(matches = listOf(match))
             val result = processed.generateResponse(
                 selection = selection,
                 keyUnlockData = emptyMap(),
@@ -154,7 +154,7 @@ class DeviceRequestProcessorTest {
                 },
             )
             val result = processed.generateResponse(
-                selection = CredentialSelection(matches = listOf(narrowedMatch)),
+                selection = PresentmentSelection(matches = listOf(narrowedMatch)),
                 keyUnlockData = emptyMap(),
             )
 
@@ -189,7 +189,7 @@ class DeviceRequestProcessorTest {
             )
 
             val result = processed.generateResponse(
-                selection = CredentialSelection(matches = listOf(match)),
+                selection = PresentmentSelection(matches = listOf(match)),
                 keyUnlockData = keyUnlockData,
             )
 
@@ -209,7 +209,7 @@ class DeviceRequestProcessorTest {
     @Test
     fun `process propagates CancellationException from suspending work instead of returning Failure`(): Unit =
         runBlocking {
-            // process() flows through DocRequest.toCredentialPresentmentSet, which calls
+            // process() flows through DocRequest.toPresentmentUseCase, which calls
             // getValidIssuedMsoMdocDocuments -> documentManager.getDocuments(). Throwing
             // CancellationException from there exercises the outer `catch (Throwable)` —
             // it must re-throw so the parent scope's cancellation propagates instead of
@@ -225,7 +225,7 @@ class DeviceRequestProcessorTest {
             assertEquals("scope cancelled", thrown.message)
         }
 
-    private fun ProcessedDeviceRequest.firstMatch(): CredentialPresentmentSetOptionMemberMatch =
-        presentmentData.credentialSets.single()
-            .options.single().members.single().matches.single()
+    private fun ProcessedDeviceRequest.firstMatch(): PresentmentCredentialMatch =
+        presentmentData.useCases.single()
+            .solutions.flatMap { it.matches }.single()
 }

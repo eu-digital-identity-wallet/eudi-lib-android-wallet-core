@@ -27,14 +27,13 @@ import kotlinx.coroutines.runBlocking
 import org.multipaz.credential.Credential
 import org.multipaz.crypto.X509CertChain
 import org.multipaz.mdoc.response.DeviceResponseParser
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialSelection
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOption
-import org.multipaz.presentment.CredentialPresentmentSetOptionMember
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentUseCase
+import org.multipaz.presentment.PresentmentUseCaseSolution
+import org.multipaz.presentment.PresentmentSelection
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.Iso18013RequesterIdentity
 import org.multipaz.request.Requester
 import org.multipaz.trustmanagement.TrustMetadata
@@ -53,7 +52,7 @@ import kotlin.test.assertIs
  *    short-circuit branch was missing a `return`, silently falling through to the normal
  *    document loop even when policy said to skip.
  *
- *  - **Per-match iteration**: matches whose source is not [CredentialMatchSourceIso18013]
+ *  - **Per-match iteration**: matches whose source is not [PresentmentCredentialMatchSourceIso18013]
  *    (e.g. a leaked OpenID4VP match) are skipped silently — the loop continues without
  *    surfacing an error.
  *
@@ -170,8 +169,8 @@ class ProcessedDeviceRequestTest {
         // A match with an OpenID4VP source must be ignored (defensive — shouldn't happen in
         // practice for an mdoc processor, but we don't want it to throw). The result is the
         // same as if the selection were empty: STATUS_OK with no documents.
-        val openId4VpMatch = mockk<CredentialPresentmentSetOptionMemberMatch> {
-            every { source } returns CredentialMatchSourceOpenID4VP(credentialQuery = mockk())
+        val openId4VpMatch = mockk<PresentmentCredentialMatch> {
+            every { source } returns PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = mockk())
         }
         val processed = buildProcessedRequest(
             trustMetadata = TrustMetadata(displayName = "Trusted"),
@@ -179,7 +178,7 @@ class ProcessedDeviceRequestTest {
         )
 
         val result = processed.generateResponse(
-            selection = CredentialSelection(matches = listOf(openId4VpMatch)),
+            selection = PresentmentSelection(matches = listOf(openId4VpMatch)),
             keyUnlockData = emptyMap(),
         )
 
@@ -202,15 +201,15 @@ class ProcessedDeviceRequestTest {
         val documentManager = mockk<DocumentManager> {
             every { getDocumentById(any()) } throws CancellationException("scope cancelled")
         }
-        val match = mockk<CredentialPresentmentSetOptionMemberMatch> {
-            every { source } returns CredentialMatchSourceIso18013(docRequest = mockk(relaxed = true))
+        val match = mockk<PresentmentCredentialMatch> {
+            every { source } returns PresentmentCredentialMatchSourceIso18013(docRequest = mockk(relaxed = true))
             every { credential } returns mockk<Credential>(relaxed = true)
             every { claims } returns emptyMap()
         }
         val processed = ProcessedDeviceRequest(
             documentManager = documentManager,
             sessionTranscript = SESSION_TRANSCRIPT,
-            presentmentData = CredentialQueryResult(emptyList()),
+            presentmentData = PresentmentData(emptyList()),
             requester = Requester(requesterIdentities = emptyList()),
             // Trusted + DoNotEnforce so the policy gate doesn't short-circuit before the loop.
             trustMetadata = TrustMetadata(displayName = "Trusted"),
@@ -220,7 +219,7 @@ class ProcessedDeviceRequestTest {
 
         val thrown = assertFailsWith<CancellationException> {
             processed.generateResponse(
-                selection = CredentialSelection(matches = listOf(match)),
+                selection = PresentmentSelection(matches = listOf(match)),
                 keyUnlockData = emptyMap(),
             )
         }
@@ -230,25 +229,25 @@ class ProcessedDeviceRequestTest {
     // ── presentmentSelections ──────────────────────────────────────────────
     //
     // Asserts that ProcessedDeviceRequest exposes one selection containing every
-    // available match across the request, regardless of the tree shape.
+    // available match across the request, regardless of the use cases.
 
     @Test
-    fun `presentmentSelections is empty selection when presentmentData has no sets`() {
+    fun `presentmentSelections is empty selection when presentmentData has no use cases`() {
         val processed = buildProcessedRequest(
             trustMetadata = null,
-            presentmentData = CredentialQueryResult(credentialSets = emptyList()),
+            presentmentData = PresentmentData(useCases = emptyList()),
         )
 
         val combinations = processed.presentmentSelections
 
-        assertEquals(1, combinations.size, "expected exactly one combination even for an empty tree")
+        assertEquals(1, combinations.size, "expected exactly one combination even without use cases")
         assertEquals(emptyList(), combinations.single().matches)
     }
 
     @Test
     fun `presentmentSelections bundles the single available match`() {
         val match = mockMatch()
-        val data = oneSetOneOptionOneMember(matches = listOf(match))
+        val data = oneUseCase(matches = listOf(match))
 
         val combinations = buildProcessedRequest(
             trustMetadata = null,
@@ -265,7 +264,7 @@ class ProcessedDeviceRequestTest {
         // one selection — the consent UI presents both on one screen.
         val mdlA = mockMatch()
         val mdlB = mockMatch()
-        val data = oneSetOneOptionOneMember(matches = listOf(mdlA, mdlB))
+        val data = oneUseCase(matches = listOf(mdlA, mdlB))
 
         val combinations = buildProcessedRequest(
             trustMetadata = null,
@@ -277,13 +276,13 @@ class ProcessedDeviceRequestTest {
     }
 
     @Test
-    fun `presentmentSelections combines matches across multiple credential sets`() {
+    fun `presentmentSelections combines matches across multiple use cases`() {
         val pidA = mockMatch()
         val mdlA = mockMatch()
-        val data = CredentialQueryResult(
-            credentialSets = listOf(
-                set(optional = false, members = listOf(listOf(pidA))),
-                set(optional = false, members = listOf(listOf(mdlA))),
+        val data = PresentmentData(
+            useCases = listOf(
+                useCase(optional = false, matches = listOf(pidA)),
+                useCase(optional = false, matches = listOf(mdlA)),
             ),
         )
 
@@ -297,23 +296,19 @@ class ProcessedDeviceRequestTest {
     }
 
     @Test
-    fun `presentmentSelections picks only the first option in a multi-option set`() {
+    fun `presentmentSelections picks only the first option in a multi-option use case`() {
         // When the verifier offers alternatives ("either A or B"), only the first
         // option's matches are surfaced — the result stays consistent with the
         // verifier's either/or intent.
         val optionAMatch = mockMatch()
         val optionBMatch = mockMatch()
-        val data = CredentialQueryResult(
-            credentialSets = listOf(
-                CredentialPresentmentSet(
+        val data = PresentmentData(
+            useCases = listOf(
+                PresentmentUseCase(
                     optional = false,
-                    options = listOf(
-                        CredentialPresentmentSetOption(
-                            members = listOf(CredentialPresentmentSetOptionMember(matches = listOf(optionAMatch))),
-                        ),
-                        CredentialPresentmentSetOption(
-                            members = listOf(CredentialPresentmentSetOptionMember(matches = listOf(optionBMatch))),
-                        ),
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(optionAMatch), optionIndex = 0),
+                        PresentmentUseCaseSolution(matches = listOf(optionBMatch), optionIndex = 1),
                     ),
                 ),
             ),
@@ -329,15 +324,15 @@ class ProcessedDeviceRequestTest {
     }
 
     @Test
-    fun `presentmentSelections includes matches from optional sets when available`() {
+    fun `presentmentSelections includes matches from optional use cases when available`() {
         // Optional sets contribute their matches as-is; any per-set skip affordance is
         // the consent UI's concern.
         val requiredMatch = mockMatch()
         val optionalMatch = mockMatch()
-        val data = CredentialQueryResult(
-            credentialSets = listOf(
-                set(optional = false, members = listOf(listOf(requiredMatch))),
-                set(optional = true, members = listOf(listOf(optionalMatch))),
+        val data = PresentmentData(
+            useCases = listOf(
+                useCase(optional = false, matches = listOf(requiredMatch)),
+                useCase(optional = true, matches = listOf(optionalMatch)),
             ),
         )
 
@@ -353,12 +348,12 @@ class ProcessedDeviceRequestTest {
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     /**
-     * Run `generateResponse` with an empty [CredentialSelection] so that no
+     * Run `generateResponse` with an empty [PresentmentSelection] so that no
      * documents are signed and the test depends only on the policy gate.
      */
     private suspend fun ProcessedDeviceRequest.generateEmptyResponse(): DeviceResponse {
         val result = generateResponse(
-            selection = CredentialSelection(matches = emptyList()),
+            selection = PresentmentSelection(matches = emptyList()),
             keyUnlockData = emptyMap(),
         )
         val success = assertIs<ResponseResult.Success>(result)
@@ -377,7 +372,7 @@ class ProcessedDeviceRequestTest {
         requester: Requester = Requester(requesterIdentities = emptyList()),
         readerAuthPolicy: ReaderAuthPolicy = ReaderAuthPolicy.DoNotEnforce(),
         readerAuthFailed: Boolean = false,
-        presentmentData: CredentialQueryResult = CredentialQueryResult(emptyList()),
+        presentmentData: PresentmentData = PresentmentData(emptyList()),
     ): ProcessedDeviceRequest = ProcessedDeviceRequest(
         documentManager = mockk<DocumentManager>(relaxed = true),
         sessionTranscript = SESSION_TRANSCRIPT,
@@ -388,37 +383,31 @@ class ProcessedDeviceRequestTest {
         readerAuthFailed = readerAuthFailed,
     )
 
-    /** Mock a [CredentialPresentmentSetOptionMemberMatch] with no behaviour — used as an
+    /** Mock a [PresentmentCredentialMatch] with no behaviour — used as an
      *  opaque identity token in the selection-shape assertions. */
-    private fun mockMatch(): CredentialPresentmentSetOptionMemberMatch = mockk()
+    private fun mockMatch(): PresentmentCredentialMatch = mockk()
 
     /**
-     * Shorthand for the typical one-set / one-option / one-member shape that
-     * [DeviceRequestProcessor.toCredentialPresentmentSet] emits — the matches list models
-     * the wallet's stored credentials for the requested docType.
+     * Shorthand for the one-use-case shape that [DeviceRequestProcessor.toPresentmentUseCase]
+     * emits — the matches list models the wallet's stored credentials for the requested docType.
      */
-    private fun oneSetOneOptionOneMember(
-        matches: List<CredentialPresentmentSetOptionMemberMatch>,
+    private fun oneUseCase(
+        matches: List<PresentmentCredentialMatch>,
         optional: Boolean = false,
-    ): CredentialQueryResult = CredentialQueryResult(
-        credentialSets = listOf(set(optional = optional, members = listOf(matches))),
+    ): PresentmentData = PresentmentData(
+        useCases = listOf(useCase(optional = optional, matches = matches)),
     )
 
     /**
-     * Build a [CredentialPresentmentSet] with one option whose members are constructed from
-     * the per-member match lists. Used to assemble selection-shape fixtures in the tests
-     * without repeating the nested-constructor boilerplate.
+     * Build a [PresentmentUseCase] with one solution per match. Used to assemble
+     * selection-shape fixtures in the tests without repeating the constructor boilerplate.
      */
-    private fun set(
+    private fun useCase(
         optional: Boolean,
-        members: List<List<CredentialPresentmentSetOptionMemberMatch>>,
-    ): CredentialPresentmentSet = CredentialPresentmentSet(
+        matches: List<PresentmentCredentialMatch>,
+    ): PresentmentUseCase = PresentmentUseCase(
         optional = optional,
-        options = listOf(
-            CredentialPresentmentSetOption(
-                members = members.map { CredentialPresentmentSetOptionMember(matches = it) },
-            ),
-        ),
+        solutions = matches.map { PresentmentUseCaseSolution(matches = listOf(it)) },
     )
 
     private companion object {
