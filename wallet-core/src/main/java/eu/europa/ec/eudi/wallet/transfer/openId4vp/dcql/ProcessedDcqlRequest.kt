@@ -59,8 +59,8 @@ import org.multipaz.trustmanagement.TrustMetadata
  *   encryption.
  * @property multipleByQueryId the `multiple` flag for each query. Drives
  *   [presentmentSelections]: when `multiple = false`, each candidate credential becomes
- *   its own option; when `multiple = true`, all candidates of the query are grouped into
- *   one option.
+ *   its own choice; when `multiple = true`, all candidates of the query are grouped into
+ *   one choice.
  * @param wrpRegistration the relying party's registration information resolved for
  *   this request, or null when none was available. Exposed uniformly through
  *   [RequestProcessor.ProcessedRequest.Success.wrpRegistration].
@@ -83,9 +83,9 @@ class ProcessedDcqlRequest(
 ) {
 
     /**
-     * The options the user can choose from. For a query with `multiple = false` (the
-     * default), each candidate credential becomes its own option; for `multiple = true`,
-     * all candidates of the query are grouped into one option. Falls back to the default
+     * The choices the user can pick from. For a query with `multiple = false` (the
+     * default), each candidate credential becomes its own choice; for `multiple = true`,
+     * all candidates of the query are grouped into one choice. Falls back to the default
      * behaviour when no per-query flags were supplied.
      */
     override val presentmentSelections: List<PresentmentSelection> by lazy {

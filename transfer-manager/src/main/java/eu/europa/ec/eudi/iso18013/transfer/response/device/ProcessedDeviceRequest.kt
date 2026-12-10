@@ -91,7 +91,7 @@ class ProcessedDeviceRequest(
 ) {
 
     /**
-     * One option containing every credential the wallet has for the request. The consent
+     * One choice containing every credential the wallet has for the request. The consent
      * UI shows them on a single screen; the user can select which credentials to share
      * before [generateResponse] is called.
      */
