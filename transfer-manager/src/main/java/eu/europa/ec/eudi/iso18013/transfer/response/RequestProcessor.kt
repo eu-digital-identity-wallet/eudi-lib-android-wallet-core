@@ -16,8 +16,8 @@
 
 package eu.europa.ec.eudi.iso18013.transfer.response
 
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.request.Requester
 import org.multipaz.securearea.KeyUnlockData
 import org.multipaz.trustmanagement.TrustMetadata
@@ -26,9 +26,9 @@ import org.multipaz.trustmanagement.TrustMetadata
  * Interface for request processor. A request processor processes the raw request and returns a processed request.
  * The processed request can be either a success or a failure.
  *
- * On success, the processor exposes the matched credentials [CredentialQueryResult],
+ * On success, the processor exposes the matched credentials [PresentmentData],
  * the verified [Requester] (cert chain, app id, origin) and any resolved [TrustMetadata].
- * The caller then drives consent UI to produce a [CredentialSelection], which is passed
+ * The caller then drives consent UI to produce a [PresentmentSelection], which is passed
  * back into [Success.generateResponse] to produce the wire response.
  */
 fun interface RequestProcessor {
@@ -57,7 +57,7 @@ fun interface RequestProcessor {
          *   request; `null` when no registration validator is configured. Common to every transport.
          */
         abstract class Success(
-            val presentmentData: CredentialQueryResult,
+            val presentmentData: PresentmentData,
             val requester: Requester,
             val trustMetadata: TrustMetadata?,
             val wrpRegistration: WrpRegistrationInfo? = null
@@ -71,22 +71,25 @@ fun interface RequestProcessor {
              * The default contains every valid choice that satisfies the request.
              * Subclasses may produce a different list (e.g. a single grouped option). An
              * empty list means the wallet cannot satisfy the request.
+             *
+             * @throws IllegalArgumentException for the default, when there are more choices than
+             *   [PresentmentData.getAllSelections] allows
              */
-            open val presentmentSelections: List<CredentialSelection>
+            open val presentmentSelections: List<PresentmentSelection>
                 get() = presentmentData.getAllSelections()
 
             /**
              * Generates the response for the user-confirmed selection.
              *
-             * @param selection the user's [CredentialSelection] of credentials/claims
+             * @param selection the user's [PresentmentSelection] of credentials/claims
              *   to disclose. The selection's matches must originate from this [Success]'s
-             *   [presentmentData] tree.
+             *   [presentmentData].
              * @param keyUnlockData per-credential unlock data, keyed by the
              *   `Credential.identifier`. Empty by default.
              * @return the response result containing the wire response or an error.
              */
             abstract suspend fun generateResponse(
-                selection: CredentialSelection,
+                selection: PresentmentSelection,
                 keyUnlockData: Map<String, KeyUnlockData> = emptyMap()
             ): ResponseResult
         }

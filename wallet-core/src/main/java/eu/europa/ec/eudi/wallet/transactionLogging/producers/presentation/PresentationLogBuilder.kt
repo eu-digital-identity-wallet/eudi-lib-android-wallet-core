@@ -46,11 +46,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
-import org.multipaz.presentment.CredentialMatchSource
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentCredentialMatchSource
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 import org.multipaz.util.fromBase64Url
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.JsonRequestedClaim
 import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.RequestedClaim
@@ -129,7 +129,7 @@ class PresentationLogBuilder {
      * carried none. Each object is base64url decoded and recorded as the JSON it carried, because
      * its attributes are the ones the specification of the transaction data type defines.
      */
-    private fun List<CredentialPresentmentSetOptionMemberMatch>.transactionalData(): TransactionalData? {
+    private fun List<PresentmentCredentialMatch>.transactionalData(): TransactionalData? {
         val received = flatMap { match -> match.transactionData }
             .distinctBy { transactionData -> transactionData.rawBytes }
             .map { transactionData ->
@@ -280,7 +280,7 @@ class PresentationLogBuilder {
      * no values. A claim the wallet cannot satisfy produces no match and is left out.
      */
     private fun parseRequestedClaims(
-        matches: List<CredentialPresentmentSetOptionMemberMatch>,
+        matches: List<PresentmentCredentialMatch>,
     ): List<ClaimInfo> = matches.mapNotNull { match ->
         val credentialId = match.source.credentialIdentifier() ?: return@mapNotNull null
         val paths = match.claims.keys.mapNotNull { it.toRequestedPath() }
@@ -290,17 +290,17 @@ class PresentationLogBuilder {
     /**
      * The credential identifier (mdoc `docType` / SD-JWT VC `vct`) of a match, or `null` if unknown.
      */
-    private fun CredentialMatchSource.credentialIdentifier(): String? = when (this) {
-        is CredentialMatchSourceIso18013 -> docRequest.docType
-        is CredentialMatchSourceOpenID4VP ->
+    private fun PresentmentCredentialMatchSource.credentialIdentifier(): String? = when (this) {
+        is PresentmentCredentialMatchSourceIso18013 -> docRequest.docType
+        is PresentmentCredentialMatchSourceOpenID4VP ->
             credentialQuery.mdocDocType ?: credentialQuery.vctValues?.firstOrNull()
     }
 
     /** De-duplication key for a match: one entry per held credential per requested query. */
-    private fun CredentialPresentmentSetOptionMemberMatch.offeredKey(): String {
+    private fun PresentmentCredentialMatch.offeredKey(): String {
         val sourceKey = when (val s = source) {
-            is CredentialMatchSourceIso18013 -> s.docRequest.docType
-            is CredentialMatchSourceOpenID4VP -> s.credentialQuery.id
+            is PresentmentCredentialMatchSourceIso18013 -> s.docRequest.docType
+            is PresentmentCredentialMatchSourceOpenID4VP -> s.credentialQuery.id
         }
         return "${credential.document.identifier}|$sourceKey"
     }

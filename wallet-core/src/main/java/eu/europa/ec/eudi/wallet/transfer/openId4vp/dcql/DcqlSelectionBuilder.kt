@@ -17,13 +17,12 @@
 package eu.europa.ec.eudi.wallet.transfer.openId4vp.dcql
 
 import eu.europa.ec.eudi.openid4vp.dcql.QueryId
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialQueryResult
-import org.multipaz.presentment.CredentialSelection
-import org.multipaz.presentment.CredentialPresentmentSet
-import org.multipaz.presentment.CredentialPresentmentSetOption
-import org.multipaz.presentment.CredentialPresentmentSetOptionMember
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentSelection
+import org.multipaz.presentment.PresentmentUseCase
+import org.multipaz.presentment.PresentmentUseCaseSolution
 
 /**
  * Builds the list of options the user can choose from, applying each query's
@@ -31,58 +30,63 @@ import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
  *  - `multiple = false` (default): each candidate credential becomes its own option.
  *  - `multiple = true`: all candidates of the query are grouped into one option.
  *
- * Each member is matched back to its query through the match source; missing sources
- * are treated as `multiple = false`. Optional sets add an extra "skip" option so the
- * user can leave them out. The final list combines all per-member options across
- * credential sets and their members.
+ * Within one option of a use case, solutions with the same queries and the same matches for
+ * the `multiple = false` queries are merged into one option holding all their matches; every
+ * other solution stays its own option. So each option is one solution or the union of such
+ * solutions. Each query is matched back through the match source; missing sources are
+ * treated as `multiple = false`.
+ * Optional use cases add an extra "skip" option so the user can leave them out. The final
+ * list combines the options across use cases.
  *
- * @param data the input presentment tree.
+ * @param data the input presentment data.
  * @param multipleByQueryId the `multiple` flag per query (missing keys default to `false`).
  * @return the list of options, or an empty list when nothing can satisfy the request.
  */
 internal fun buildMultipleAwareSelections(
-    data: CredentialQueryResult,
+    data: PresentmentData,
     multipleByQueryId: Map<QueryId, Boolean>,
-): List<CredentialSelection> {
+): List<PresentmentSelection> {
 
-    // Each member's matches become one or more picks, depending on the query's flag.
-    fun picksForMember(
-        member: CredentialPresentmentSetOptionMember,
-    ): List<List<CredentialPresentmentSetOptionMemberMatch>> {
-        val queryId = member.matches.firstOrNull()
-            ?.let { (it.source as? CredentialMatchSourceOpenID4VP)?.credentialQuery?.id }
+    // The query a match answers, or null when its source is not an OpenID4VP query.
+    fun queryIdOf(match: PresentmentCredentialMatch): QueryId? =
+        (match.source as? PresentmentCredentialMatchSourceOpenID4VP)?.credentialQuery?.id
             ?.let(::QueryId)
-        val allowsMultiple = queryId?.let { multipleByQueryId[it] } ?: false
-        return if (allowsMultiple) {
-            // One pick that carries every match together.
-            listOf(member.matches)
-        } else {
-            // One pick per match.
-            member.matches.map { listOf(it) }
-        }
-    }
 
-    // For each option, combine its members' picks into one flat list per combination.
+    fun allowsMultiple(match: PresentmentCredentialMatch): Boolean =
+        queryIdOf(match)?.let { multipleByQueryId[it] } ?: false
+
+    // For each option, merge the solutions that have the same queries and the same matches
+    // for the `multiple = false` queries. Each group becomes one pick holding, per query,
+    // the distinct matches of its solutions. Solutions in one group have the same length.
     fun picksForOption(
-        option: CredentialPresentmentSetOption,
-    ): List<List<CredentialPresentmentSetOptionMemberMatch>> {
-        val perMember = option.members.map { picksForMember(it) }
-        return cartesianProduct(perMember).map { perMemberPicks -> perMemberPicks.flatten() }
+        solutions: List<PresentmentUseCaseSolution>,
+    ): List<List<PresentmentCredentialMatch>> =
+        solutions
+            .groupBy { solution ->
+                solution.matches.map { match ->
+                    queryIdOf(match) to match.takeUnless { allowsMultiple(it) }
+                }
+            }
+            .values
+            .map { group ->
+                group.first().matches.indices.flatMap { position ->
+                    group.map { it.matches[position] }.distinct()
+                }
+            }
+
+    // For each use case, gather picks from every option, plus an empty "skip" pick when
+    // the use case is optional.
+    fun picksForUseCase(
+        useCase: PresentmentUseCase,
+    ): List<List<PresentmentCredentialMatch>> = buildList {
+        if (useCase.optional) add(emptyList())
+        useCase.solutions.groupBy { it.optionIndex }.values.forEach { addAll(picksForOption(it)) }
     }
 
-    // For each set, gather picks from every option, plus an empty "skip" pick when
-    // the set is optional.
-    fun picksForSet(
-        set: CredentialPresentmentSet,
-    ): List<List<CredentialPresentmentSetOptionMemberMatch>> = buildList {
-        if (set.optional) add(emptyList())
-        set.options.forEach { addAll(picksForOption(it)) }
-    }
-
-    // Combine the per-set picks into the final list of options.
-    val perSet = data.credentialSets.map { picksForSet(it) }
-    return cartesianProduct(perSet).map { perSetPicks ->
-        CredentialSelection(matches = perSetPicks.flatten())
+    // Combine the per-use-case picks into the final list of options.
+    val perUseCase = data.useCases.map { picksForUseCase(it) }
+    return cartesianProduct(perUseCase).map { perUseCasePicks ->
+        PresentmentSelection(matches = perUseCasePicks.flatten())
     }
 }
 

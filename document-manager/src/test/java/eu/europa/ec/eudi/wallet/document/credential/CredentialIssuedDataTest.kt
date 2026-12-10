@@ -32,7 +32,7 @@ import org.junit.Before
 import org.junit.Test
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.document.NameSpacedData
-import org.multipaz.mdoc.credential.MdocCredential
+import org.multipaz.mdoc.credential.KeyBoundMdocCredential
 import org.multipaz.mdoc.mso.StaticAuthDataParser
 import org.multipaz.sdjwt.credential.KeyBoundSdJwtVcCredential
 import kotlin.test.assertEquals
@@ -44,7 +44,7 @@ import kotlin.test.assertTrue
 class CredentialIssuedDataTest {
 
     // Mock objects to be used in tests
-    private lateinit var mockMdocCredential: MdocCredential
+    private lateinit var mockMdocCredential: KeyBoundMdocCredential
     private lateinit var mockSdJwtVcCredential: KeyBoundSdJwtVcCredential
     private lateinit var mockUnsupportedCredential: SecureAreaBoundCredential
     private lateinit var mockNameSpacedData: NameSpacedData

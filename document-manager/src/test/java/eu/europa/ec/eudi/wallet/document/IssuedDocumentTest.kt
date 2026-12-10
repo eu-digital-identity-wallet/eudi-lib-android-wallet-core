@@ -32,6 +32,7 @@ import org.multipaz.cbor.DataItem
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.crypto.EcPublicKey
 import org.multipaz.crypto.EcSignature
+import org.multipaz.crypto.SecureByteString
 import org.multipaz.document.Document
 import org.multipaz.prompt.Reason
 import org.multipaz.securearea.KeyUnlockData
@@ -721,7 +722,7 @@ class IssuedDocumentTest {
         val secureArea = mockk<SecureArea> {
             coEvery {
                 keyAgreement(eq(alias), any(), any())
-            } returns expectedSharedSecret
+            } returns SecureByteString(expectedSharedSecret)
             coEvery { getKeyInvalidated(any()) } returns false
         }
 
@@ -789,7 +790,7 @@ class IssuedDocumentTest {
         val secureArea = mockk<SecureArea> {
             coEvery {
                 keyAgreement(eq(alias), any(), any<Reason>())
-            } returns expectedSharedSecret
+            } returns SecureByteString(expectedSharedSecret)
             coEvery { getKeyInvalidated(any()) } returns false
         }
 

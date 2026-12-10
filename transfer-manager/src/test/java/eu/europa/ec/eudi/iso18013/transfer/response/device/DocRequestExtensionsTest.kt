@@ -28,9 +28,10 @@ import kotlinx.coroutines.runBlocking
 import org.multipaz.cbor.Tstr
 import org.multipaz.claim.MdocClaim
 import org.multipaz.credential.SecureAreaBoundCredential
+import org.multipaz.mdoc.credential.KeyBoundMdocCredential
 import org.multipaz.mdoc.credential.MdocCredential
 import org.multipaz.mdoc.request.DocRequest
-import org.multipaz.presentment.CredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
 import org.multipaz.request.MdocRequestedClaim
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,11 +42,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 /**
- * Unit tests for [DocRequest.toCredentialPresentmentSet].
+ * Unit tests for [DocRequest.toPresentmentUseCase].
  *
  * Focus is the soft-matching policy: a wallet credential is included in the resulting set
  * if it has **at least one** of the verifier's requested data elements. Missing elements
- * are simply omitted from the [match.claims][org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch.claims]
+ * are simply omitted from the [match.claims][org.multipaz.presentment.PresentmentCredentialMatch.claims]
  * map — the response generator will only sign over what the user has actually agreed to
  * disclose. This restores the pre-refactor behaviour after the brief hard-fail period.
  *
@@ -74,7 +75,7 @@ class DocRequestExtensionsTest {
             nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("given_name" to false)),
         )
 
-        val result = request.toCredentialPresentmentSet(documentManager)
+        val result = request.toPresentmentUseCase(documentManager)
 
         assertNull(result)
     }
@@ -93,7 +94,7 @@ class DocRequestExtensionsTest {
             ),
         )
 
-        val result = request.toCredentialPresentmentSet(documentManager)
+        val result = request.toPresentmentUseCase(documentManager)
 
         assertNull(result)
     }
@@ -118,10 +119,10 @@ class DocRequestExtensionsTest {
             ),
         )
 
-        val set = request.toCredentialPresentmentSet(documentManager)
+        val set = request.toPresentmentUseCase(documentManager)
 
         assertNotNull(set)
-        val match = set.options.single().members.single().matches.single()
+        val match = set.solutions.flatMap { it.matches }.single()
         val claimNames = match.claims.keys
             .filterIsInstance<MdocRequestedClaim>()
             .map { it.dataElementName }
@@ -147,10 +148,10 @@ class DocRequestExtensionsTest {
             ),
         )
 
-        val set = request.toCredentialPresentmentSet(documentManager)
+        val set = request.toPresentmentUseCase(documentManager)
 
         assertNotNull(set)
-        val match = set.options.single().members.single().matches.single()
+        val match = set.solutions.flatMap { it.matches }.single()
         assertEquals(2, match.claims.size)
     }
 
@@ -167,12 +168,12 @@ class DocRequestExtensionsTest {
             nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("given_name" to false)),
         )
 
-        val set = request.toCredentialPresentmentSet(documentManager)
+        val set = request.toPresentmentUseCase(documentManager)
 
         // Note: getValidIssuedMsoMdocDocuments pre-filters out docs whose findCredential() is null,
         // so the second filter inside the extension is defensive. Either way, we expect one match.
         assertNotNull(set)
-        assertEquals(1, set.options.single().members.single().matches.size)
+        assertEquals(1, set.solutions.flatMap { it.matches }.size)
     }
 
     @Test
@@ -188,7 +189,7 @@ class DocRequestExtensionsTest {
             nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("given_name" to false)),
         )
 
-        val result = request.toCredentialPresentmentSet(documentManager)
+        val result = request.toPresentmentUseCase(documentManager)
 
         assertNull(result)
     }
@@ -197,7 +198,7 @@ class DocRequestExtensionsTest {
     fun `skips candidates whose getClaims throws`() = runBlocking {
         // The extension wraps getClaims in runCatching — a thrown exception (e.g. decoding
         // failure) must not abort the whole matching, just the offending document.
-        val brokenCred = mockk<MdocCredential>()
+        val brokenCred = mockk<KeyBoundMdocCredential>()
         coEvery { brokenCred.getClaims(any()) } throws IllegalStateException("decoding failed")
         val brokenDoc = mockk<IssuedDocument> {
             every { format } returns MsoMdocFormat(docType = ISO_MDL_DOC_TYPE)
@@ -209,11 +210,11 @@ class DocRequestExtensionsTest {
             nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("given_name" to false)),
         )
 
-        val set = request.toCredentialPresentmentSet(documentManager)
+        val set = request.toPresentmentUseCase(documentManager)
 
         // Broken candidate is skipped; healthy one survives → 1 match in the set.
         assertNotNull(set)
-        assertEquals(1, set.options.single().members.single().matches.size)
+        assertEquals(1, set.solutions.flatMap { it.matches }.size)
     }
 
     @Test
@@ -222,7 +223,7 @@ class DocRequestExtensionsTest {
         // absorbed and the matching loop moves on, but CancellationException must propagate
         // so the parent coroutine's cancellation is honoured. Regression-guards the explicit
         // `catch (CancellationException) { throw e }` that replaced the prior `runCatching`.
-        val brokenCred = mockk<MdocCredential>()
+        val brokenCred = mockk<KeyBoundMdocCredential>()
         coEvery { brokenCred.getClaims(any()) } throws CancellationException("scope cancelled")
         val brokenDoc = mockk<IssuedDocument> {
             every { format } returns MsoMdocFormat(docType = ISO_MDL_DOC_TYPE)
@@ -238,7 +239,7 @@ class DocRequestExtensionsTest {
         )
 
         val thrown = assertFailsWith<CancellationException> {
-            request.toCredentialPresentmentSet(documentManager)
+            request.toPresentmentUseCase(documentManager)
         }
         assertEquals("scope cancelled", thrown.message)
     }
@@ -246,7 +247,7 @@ class DocRequestExtensionsTest {
     @Test
     fun `returns multiple matches when multiple candidates of the same docType exist`() = runBlocking {
         // Two mDL documents (e.g. issued at different times) — both must surface as separate
-        // matches within the same member, so the UI / consent layer can offer a picker.
+        // solutions of the same use case, so the UI / consent layer can offer a picker.
         val doc1 = mockMdocIssuedDocument(claims = listOf(mdocClaim("given_name")))
         val doc2 = mockMdocIssuedDocument(claims = listOf(mdocClaim("given_name")))
         val documentManager = mockDocumentManager(documents = listOf(doc1, doc2))
@@ -254,10 +255,10 @@ class DocRequestExtensionsTest {
             nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("given_name" to false)),
         )
 
-        val set = request.toCredentialPresentmentSet(documentManager)
+        val set = request.toPresentmentUseCase(documentManager)
 
         assertNotNull(set)
-        assertEquals(2, set.options.single().members.single().matches.size)
+        assertEquals(listOf(1, 1), set.solutions.map { it.matches.size })
     }
 
     @Test
@@ -279,10 +280,10 @@ class DocRequestExtensionsTest {
             ),
         )
 
-        val set = request.toCredentialPresentmentSet(documentManager)
+        val set = request.toPresentmentUseCase(documentManager)
 
         assertNotNull(set)
-        val match = set.options.single().members.single().matches.single()
+        val match = set.solutions.flatMap { it.matches }.single()
         val byName = match.claims.keys
             .filterIsInstance<MdocRequestedClaim>()
             .associateBy { it.dataElementName }
@@ -291,7 +292,7 @@ class DocRequestExtensionsTest {
     }
 
     @Test
-    fun `uses CredentialMatchSourceIso18013 with the original DocRequest as source`() = runBlocking {
+    fun `uses PresentmentCredentialMatchSourceIso18013 with the original DocRequest as source`() = runBlocking {
         // The match must reference back to the originating DocRequest so the response generator
         // can route the disclosed claims to the correct response slot.
         val doc = mockMdocIssuedDocument(claims = listOf(mdocClaim("given_name")))
@@ -300,11 +301,11 @@ class DocRequestExtensionsTest {
             nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("given_name" to false)),
         )
 
-        val set = request.toCredentialPresentmentSet(documentManager)
+        val set = request.toPresentmentUseCase(documentManager)
 
         assertNotNull(set)
-        val match = set.options.single().members.single().matches.single()
-        val source = assertIs<CredentialMatchSourceIso18013>(match.source)
+        val match = set.solutions.flatMap { it.matches }.single()
+        val source = assertIs<PresentmentCredentialMatchSourceIso18013>(match.source)
         assertSame(source.docRequest, request, "Source must hold the exact DocRequest reference")
     }
 
@@ -336,7 +337,7 @@ class DocRequestExtensionsTest {
         docType: String = ISO_MDL_DOC_TYPE,
         claims: List<MdocClaim>,
     ): IssuedDocument {
-        val credential = mockk<MdocCredential>()
+        val credential = mockk<KeyBoundMdocCredential>()
         coEvery { credential.getClaims(any()) } returns claims
         return mockk<IssuedDocument> {
             every { format } returns MsoMdocFormat(docType = docType)
@@ -356,5 +357,6 @@ class DocRequestExtensionsTest {
     ): DocRequest = mockk {
         every { this@mockk.docType } returns docType
         every { this@mockk.nameSpaces } returns nameSpaces
+        every { this@mockk.docRequestInfo } returns null
     }
 }

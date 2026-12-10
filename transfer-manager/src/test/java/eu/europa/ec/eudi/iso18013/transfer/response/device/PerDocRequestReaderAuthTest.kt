@@ -46,11 +46,14 @@ import org.multipaz.crypto.SignatureVerificationException
 import org.multipaz.crypto.X500Name
 import org.multipaz.crypto.X509CertChain
 import org.multipaz.crypto.javaX509Certificates
+import org.multipaz.mdoc.request.DeviceRequestInfo
+import org.multipaz.mdoc.request.DocumentSet
+import org.multipaz.mdoc.request.UseCase
 import org.multipaz.mdoc.request.buildDeviceRequest
 import org.multipaz.mdoc.response.DeviceResponseParser
 import org.multipaz.mdoc.util.MdocUtil
-import org.multipaz.presentment.CredentialMatchSourceIso18013
-import org.multipaz.presentment.CredentialSelection
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
+import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.util.Constants
 import java.security.cert.X509Certificate
 import kotlin.test.assertEquals
@@ -228,6 +231,7 @@ class PerDocRequestReaderAuthTest {
             val mixed = buildCborMap {
                 put("version", valid["version"])
                 put("docRequests", invalid["docRequests"])
+                put("deviceRequestInfo", valid["deviceRequestInfo"])
                 put("readerAuthAll", valid["readerAuthAll"])
             }
 
@@ -258,6 +262,7 @@ class PerDocRequestReaderAuthTest {
             val mixed = buildCborMap {
                 put("version", valid["version"])
                 put("docRequests", valid["docRequests"])
+                put("deviceRequestInfo", valid["deviceRequestInfo"])
                 putCborArray("readerAuthAll") {
                     add(valid["readerAuthAll"].asArray.single())
                     add(invalid["readerAuthAll"].asArray.single())
@@ -386,13 +391,13 @@ class PerDocRequestReaderAuthTest {
     private suspend fun present(request: TransferDeviceRequest, policy: ReaderAuthPolicy): Outcome {
         val processor = DeviceRequestProcessor(createDocumentManager(keyLockPassphrase = null), policy)
         val processed = assertIs<ProcessedDeviceRequest>(processor.process(request))
-        val matches = processed.presentmentData.credentialSets.flatMap { set ->
-            set.options.first().members.flatMap { member -> member.matches.take(1) }
+        val matches = processed.presentmentData.useCases.flatMap { useCase ->
+            useCase.solutions.first().matches
         }
-        val offeredDocTypes = matches.map { (it.source as CredentialMatchSourceIso18013).docRequest.docType }
+        val offeredDocTypes = matches.map { (it.source as PresentmentCredentialMatchSourceIso18013).docRequest.docType }
         assertEquals(listOf(MDL, PID), offeredDocTypes)
 
-        val result = assertIs<ResponseResult.Success>(processed.generateResponse(CredentialSelection(matches)))
+        val result = assertIs<ResponseResult.Success>(processed.generateResponse(PresentmentSelection(matches)))
         val response = assertIs<DeviceResponse>(result.response)
         val parsed = DeviceResponseParser(response.deviceResponseBytes, response.sessionTranscriptBytes).parse()
         return Outcome(
@@ -435,7 +440,11 @@ class PerDocRequestReaderAuthTest {
         readerAuthAll: List<AsymmetricKey.X509CertifiedExplicit> = emptyList(),
         signedTranscript: DataItem = SESSION_TRANSCRIPT,
     ): TransferDeviceRequest {
-        val deviceRequest = buildDeviceRequest(sessionTranscript = signedTranscript) {
+        // A request with readerAuthAll is version 1.1, which requires use cases.
+        val deviceRequest = buildDeviceRequest(
+            sessionTranscript = signedTranscript,
+            deviceRequestInfo = if (readerAuthAll.isEmpty()) null else allDocRequestsUseCase(parts.size),
+        ) {
             for ((docType, signer) in parts) {
                 addDocRequest(docType = docType, nameSpaces = nameSpaces(docType), readerKey = signer)
             }
@@ -446,6 +455,17 @@ class PerDocRequestReaderAuthTest {
             sessionTranscriptBytes = Cbor.encode(SESSION_TRANSCRIPT),
         )
     }
+
+    /** A mandatory use case with one document set that references the first [count] DocRequests. */
+    private fun allDocRequestsUseCase(count: Int): DeviceRequestInfo = DeviceRequestInfo.fromValues(
+        useCases = listOf(
+            UseCase(
+                mandatory = true,
+                documentSets = listOf(DocumentSet(docRequestIds = (0 until count).toList())),
+                purposeHints = emptyMap(),
+            )
+        ),
+    )
 
     private fun nameSpaces(docType: String) = when (docType) {
         MDL -> mapOf("org.iso.18013.5.1" to mapOf("family_name" to false))

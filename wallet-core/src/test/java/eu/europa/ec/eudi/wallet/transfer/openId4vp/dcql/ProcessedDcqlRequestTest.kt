@@ -21,7 +21,7 @@ import eu.europa.ec.eudi.wallet.registration.RegistrationCertificateResult
 import io.mockk.mockk
 import org.junit.Assert.assertSame
 import org.junit.Test
-import org.multipaz.presentment.CredentialQueryResult
+import org.multipaz.presentment.PresentmentData
 
 class ProcessedDcqlRequestTest {
 
@@ -41,7 +41,7 @@ class ProcessedDcqlRequestTest {
             wrpRegistration = registration,
         )
 
-        val copy = request.withPresentmentData(mockk<CredentialQueryResult>(relaxed = true))
+        val copy = request.withPresentmentData(mockk<PresentmentData>(relaxed = true))
 
         assertSame(registration, copy.wrpRegistration)
     }

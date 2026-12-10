@@ -136,7 +136,7 @@ class OpenId4VpDCAPIRequestProcessor(
 
                     else -> {
                         val filtered = dcql.presentmentData.filterByCredentialIds(selectedIds)
-                        if (filtered.credentialSets.isEmpty()) {
+                        if (filtered.useCases.isEmpty()) {
                             logger?.e(TAG, "OS-picker selection $selectedIds matched no DCQL candidate; using all matches")
                             dcql
                         } else {

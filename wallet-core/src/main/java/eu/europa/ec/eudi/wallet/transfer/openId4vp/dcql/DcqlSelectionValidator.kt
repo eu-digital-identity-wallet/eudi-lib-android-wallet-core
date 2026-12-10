@@ -19,9 +19,9 @@ package eu.europa.ec.eudi.wallet.transfer.openId4vp.dcql
 import eu.europa.ec.eudi.openid4vp.dcql.DCQL
 import eu.europa.ec.eudi.openid4vp.dcql.QueryId
 import org.multipaz.openid.dcql.DcqlCredentialQuery
-import org.multipaz.presentment.CredentialMatchSourceOpenID4VP
-import org.multipaz.presentment.CredentialSelection
-import org.multipaz.presentment.CredentialPresentmentSetOptionMemberMatch
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
+import org.multipaz.presentment.PresentmentSelection
+import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.RequestedClaim
 
 /**
@@ -43,16 +43,16 @@ import org.multipaz.request.RequestedClaim
  *   the user or return an `access_denied` error to the verifier.
  */
 internal fun validateSelection(
-    selection: CredentialSelection,
+    selection: PresentmentSelection,
     dcql: DCQL,
 ): String? {
     val errors = mutableListOf<String>()
 
     // Group the user's matches by the originating query.
-    val matchesByQueryId: Map<QueryId, List<CredentialPresentmentSetOptionMemberMatch>> =
+    val matchesByQueryId: Map<QueryId, List<PresentmentCredentialMatch>> =
         selection.matches
             .mapNotNull { match ->
-                val queryId = (match.source as? CredentialMatchSourceOpenID4VP)
+                val queryId = (match.source as? PresentmentCredentialMatchSourceOpenID4VP)
                     ?.credentialQuery?.id
                     ?.let(::QueryId)
                 queryId?.let { it to match }
@@ -86,7 +86,7 @@ internal fun validateSelection(
     // ── 2. Per-match claim completeness ───────────────────────────────────────
     for ((queryId, matches) in matchesByQueryId) {
         for (match in matches) {
-            val source = match.source as? CredentialMatchSourceOpenID4VP ?: continue
+            val source = match.source as? PresentmentCredentialMatchSourceOpenID4VP ?: continue
             if (!matchSatisfiesClaims(match, source.credentialQuery)) {
                 errors.add(
                     "Selection for credential '${queryId.value}' does not disclose every " +
@@ -105,7 +105,7 @@ internal fun validateSelection(
  * full `claim_set`.
  */
 private fun matchSatisfiesClaims(
-    match: CredentialPresentmentSetOptionMemberMatch,
+    match: PresentmentCredentialMatch,
     query: DcqlCredentialQuery,
 ): Boolean {
     val disclosed: Set<RequestedClaim> = match.claims.keys

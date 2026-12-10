@@ -22,7 +22,7 @@ import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.document.Document
-import org.multipaz.mdoc.credential.MdocCredential
+import org.multipaz.mdoc.credential.KeyBoundMdocCredential
 import org.multipaz.sdjwt.credential.KeyBoundSdJwtVcCredential
 import org.multipaz.securearea.SecureArea
 
@@ -79,7 +79,7 @@ class MdocCredentialFactory(
      * @param document the document that will contain the credentials
      * @param createDocumentSettings settings for creating the document credentials
      * @param secureArea the secure area for storing cryptographic keys
-     * @return a list of MdocCredential instances bound to the document
+     * @return a list of KeyBoundMdocCredential instances bound to the document
      * @throws IllegalArgumentException if the provided format is not an instance of MsoMdocFormat
      */
     override suspend fun createCredentials(
@@ -87,12 +87,12 @@ class MdocCredentialFactory(
         document: Document,
         createDocumentSettings: CreateDocumentSettings,
         secureArea: SecureArea
-    ): Pair<List<MdocCredential>, String?> {
+    ): Pair<List<KeyBoundMdocCredential>, String?> {
         require(format is MsoMdocFormat) {
             "Expected ${MsoMdocFormat::class}"
         }
 
-        return MdocCredential.createBatch(
+        return KeyBoundMdocCredential.createBatch(
             numberOfCredentials = createDocumentSettings.credentialPolicy.numberOfCredentials,
             document = document,
             domain = domain,
