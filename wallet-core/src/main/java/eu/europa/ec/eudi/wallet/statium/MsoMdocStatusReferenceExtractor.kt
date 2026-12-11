@@ -16,8 +16,6 @@
 
 package eu.europa.ec.eudi.wallet.statium
 
-import COSE.Message
-import COSE.MessageTag
 import com.upokecenter.cbor.CBORObject
 import com.upokecenter.cbor.CBORType
 import eu.europa.ec.eudi.statium.StatusIndex
@@ -28,6 +26,8 @@ import eu.europa.ec.eudi.statium.TokenStatusListSpec.STATUS_LIST
 import eu.europa.ec.eudi.statium.TokenStatusListSpec.URI
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
+import org.multipaz.cbor.Cbor
+import org.multipaz.cbor.Tagged
 import org.multipaz.mdoc.mso.StaticAuthDataParser
 
 
@@ -36,6 +36,10 @@ import org.multipaz.mdoc.mso.StaticAuthDataParser
  * Extracts the status reference from the issuerAuth data of the document.
  */
 object MsoMdocStatusReferenceExtractor : StatusReferenceExtractor {
+
+    /** CBOR tag of COSE_Sign1_Tagged (RFC 9052). */
+    private const val COSE_SIGN1_TAG = 18L
+
     /**
      * Parses the MSO document and extracts the status reference.
      * If the document format is not [MsoMdocFormat], it throws an [IllegalArgumentException].
@@ -71,10 +75,13 @@ object MsoMdocStatusReferenceExtractor : StatusReferenceExtractor {
             .parse()
             .issuerAuth
 
-        val issuerAuthSign1 = Message.DecodeFromBytes(issuerAuthBytes, MessageTag.Sign1)
+        val issuerAuthSign1 = Cbor.decode(issuerAuthBytes)
+            // ISO/IEC 18013-5 issuerAuth is an untagged COSE_Sign1, but accept the
+            // COSE_Sign1_Tagged form (tag 18) as well.
+            .let { if (it is Tagged && it.tagNumber == COSE_SIGN1_TAG) it.taggedItem else it }
+            .asCoseSign1
 
-        return issuerAuthSign1
-            .GetContent()
+        return requireNotNull(issuerAuthSign1.payload) { "No payload in issuerAuth" }
             .let { CBORObject.DecodeFromBytes(it) }
             .GetByteString()
             .let { CBORObject.DecodeFromBytes(it) }
