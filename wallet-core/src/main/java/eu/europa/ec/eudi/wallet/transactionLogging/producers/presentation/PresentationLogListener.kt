@@ -20,6 +20,8 @@ import eu.europa.ec.eudi.iso18013.transfer.QrEngagementNotStartedException
 import eu.europa.ec.eudi.iso18013.transfer.ResponseNotSentException
 import eu.europa.ec.eudi.iso18013.transfer.SessionTranscriptBytes
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
+import eu.europa.ec.eudi.iso18013.transfer.response.Request
+import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.Response
 import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceRequest
 import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceResponse
@@ -110,6 +112,35 @@ class PresentationLogListener(
         } catch (e: Throwable) {
             logError(e, "recordResponse")
         }
+    }
+
+    /**
+     * Updates the current entry with the result of processing its request again, see
+     * [eu.europa.ec.eudi.wallet.presentation.PresentationManager.reprocessRequest]. The entry keeps
+     * its id. A failed reprocessing, or one after the entry was recorded as final, changes nothing.
+     *
+     * @param request the request of the current transaction.
+     * @param processedRequest the result of processing it again.
+     */
+    fun recordReprocessedRequest(
+        request: Request,
+        processedRequest: RequestProcessor.ProcessedRequest,
+    ) {
+        if (finalized || processedRequest.getOrNull() == null) return
+        try {
+            // Drop what the first processing recorded, such as a "no matching credential" reason.
+            val pending = log.copy(
+                transactionResult = TransactionResult.NotCompleted(),
+                listOfClaimsRequested = emptyList(),
+                transactionalData = null,
+            )
+            log = logBuilder.withRequest(pending, request, processedRequest)
+            hasProcessableRequest = true
+        } catch (e: Throwable) {
+            logError(e, "recordReprocessedRequest")
+            return
+        }
+        writePendingEntry()
     }
 
     /**
