@@ -899,6 +899,7 @@ val config = EudiWalletConfig {
         // pkixRevocationPolicy(PkixRevocationPolicy.CRLPriority)  // default if omitted
         // jwtSignatureVerifier(custom)  // override built-in JWT verifier
         // loteConstraints(...)          // control LoTE pointer following
+        // loteJwtParser(custom)         // override the default LoTE parser
     }
 
     // Each area inherits trust source + classifications from configureEtsiTrust.
