@@ -1125,8 +1125,8 @@ class EudiWalletConfig {
      * response generation.
      *
      * The available policies are:
-     * - [ZkResponsePolicy.Strict]: Aborts disclosure for the document when ZK proof
-     *   generation fails, preventing unintended full document disclosure (default).
+     * - [ZkResponsePolicy.Strict]: Fails response generation when ZK proof generation
+     *   fails, so no document is disclosed (default).
      * - [ZkResponsePolicy.FallbackToFullDisclosure]: Falls back to sending the full
      *   document when ZK proof generation fails.
      *

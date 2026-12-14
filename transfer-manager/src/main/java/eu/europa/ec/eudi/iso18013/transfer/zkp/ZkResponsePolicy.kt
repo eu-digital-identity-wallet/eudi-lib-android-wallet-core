@@ -22,8 +22,8 @@ package eu.europa.ec.eudi.iso18013.transfer.zkp
 sealed interface ZkResponsePolicy {
 
     /**
-     * Abort disclosure for the document if ZK proof generation fails (default).
-     * Prevents unintended full document disclosure.
+     * Fail response generation if ZK proof generation fails (default).
+     * No response is generated, so no document is disclosed.
      */
     data object Strict : ZkResponsePolicy
 
