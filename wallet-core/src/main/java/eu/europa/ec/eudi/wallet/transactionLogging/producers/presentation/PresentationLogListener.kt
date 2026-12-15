@@ -20,6 +20,8 @@ import eu.europa.ec.eudi.iso18013.transfer.QrEngagementNotStartedException
 import eu.europa.ec.eudi.iso18013.transfer.ResponseNotSentException
 import eu.europa.ec.eudi.iso18013.transfer.SessionTranscriptBytes
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
+import eu.europa.ec.eudi.iso18013.transfer.response.Request
+import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.Response
 import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceRequest
 import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceResponse
@@ -40,6 +42,10 @@ class PresentationLogListener(
     private val transactionLogManager: TransactionLogManager,
     private val logger: Logger? = null,
 ) : TransferEvent.Listener {
+
+    // Transfer events, sending a response and reprocessing a request can run on different threads.
+    // Each update and its write happen under this lock, so a finalized entry is never overwritten.
+    private val lock = Any()
 
     /**
      * Builder for creating and updating presentation entries.
@@ -70,12 +76,17 @@ class PresentationLogListener(
     private var sessionTranscript: SessionTranscriptBytes? = null
 
     /**
+     * The request of the current transaction, as delivered with [TransferEvent.RequestReceived].
+     */
+    internal var currentRequest: Request? = null
+
+    /**
      * Records the response after it is sent to the relying party.
      *
      * @param response the response that was sent.
      * @param error the error that occurred while sending, if any.
      */
-    fun logResponse(response: Response, error: Throwable? = null) {
+    fun logResponse(response: Response, error: Throwable? = null): Unit = synchronized(lock) {
         try {
             log = logBuilder.withResponse(log, response, error)
             transactionLogManager.log(log)
@@ -98,7 +109,7 @@ class PresentationLogListener(
      *
      * @param response the response that was dispatched.
      */
-    fun recordResponse(response: Response) {
+    fun recordResponse(response: Response): Unit = synchronized(lock) {
         if (response is DeviceResponse) {
             val otherSession = !response.sessionTranscriptBytes.contentEquals(sessionTranscript)
             val sessionEnded = finalized && log.transactionResult is TransactionResult.NotCompleted
@@ -113,11 +124,51 @@ class PresentationLogListener(
     }
 
     /**
+     * Updates the current entry with the result of processing its request again, see
+     * [eu.europa.ec.eudi.wallet.presentation.PresentationManager.reprocessRequest]. The entry keeps
+     * its id. Nothing changes when the reprocessing failed, when the first processing failed, when
+     * [request] is not the request of the current transaction, when the entry was recorded as final,
+     * or when another transaction started while the request was processed again.
+     *
+     * @param transactionIdentifier the id of the entry when the reprocessing started, see
+     *   [currentTransactionIdentifier].
+     * @param request the request of the current transaction.
+     * @param processedRequest the result of processing it again.
+     */
+    internal fun recordReprocessedRequest(
+        transactionIdentifier: String,
+        request: Request,
+        processedRequest: RequestProcessor.ProcessedRequest,
+    ): Unit = synchronized(lock) {
+        if (finalized || log.transactionIdentifier != transactionIdentifier) return
+        if (!hasProcessableRequest || request !== currentRequest) return
+        if (processedRequest.getOrNull() == null) return
+        try {
+            // Drop what the first processing recorded, such as a "no matching credential" reason.
+            val pending = log.copy(
+                transactionResult = TransactionResult.NotCompleted(),
+                listOfClaimsRequested = emptyList(),
+                transactionalData = null,
+            )
+            log = logBuilder.withRequest(pending, request, processedRequest)
+        } catch (e: Throwable) {
+            logError(e, "recordReprocessedRequest")
+            return
+        }
+        writePendingEntry()
+    }
+
+    /**
+     * The id of the current entry. A new transaction gets a new id.
+     */
+    internal fun currentTransactionIdentifier(): String = synchronized(lock) { log.transactionIdentifier }
+
+    /**
      * Records the current transaction as not completed if it has not already been recorded.
      *
      * Typically called when a presentation is stopped or disconnected before completion.
      */
-    fun logStopped() {
+    fun logStopped(): Unit = synchronized(lock) {
         try {
             // Only log a stop if a real request was received; otherwise there is no transaction.
             if (!finalized && hasProcessableRequest) {
@@ -137,13 +188,14 @@ class PresentationLogListener(
     /**
      * Handles transfer events to build/record the transaction entry.
      */
-    override fun onTransferEvent(event: TransferEvent) {
+    override fun onTransferEvent(event: TransferEvent): Unit = synchronized(lock) {
         when (event) {
             is TransferEvent.Connected -> {
                 log = logBuilder.createEmptyPresentationLog()
                 finalized = false
                 hasProcessableRequest = false
                 sessionTranscript = null
+                currentRequest = null
             }
 
             is TransferEvent.RequestReceived -> {
@@ -151,6 +203,7 @@ class PresentationLogListener(
                     log = logBuilder.createEmptyPresentationLog()
                     finalized = false
                     sessionTranscript = (event.request as? DeviceRequest)?.sessionTranscriptBytes
+                    currentRequest = event.request
                     // A transaction exists only if the request could be processed; otherwise it is a
                     // wrong-type or garbage scan that should not be logged.
                     hasProcessableRequest = event.processedRequest.getOrNull() != null
