@@ -360,7 +360,7 @@ class ReissueDocumentTest {
         storePlainMetadata(PID_MDOC)
         val manager = manager()
         every { manager.issuerCreator } returns mockk {
-            coEvery { createIssuer(any<String>(), any<List<CredentialConfigurationIdentifier>>(), any(), any()) } throws
+            coEvery { createIssuer(any<String>(), any<List<CredentialConfigurationIdentifier>>(), any(), any(), any()) } throws
                 IllegalStateException("The issuer cannot be reached")
         }
         val end = CompletableDeferred<IssueEvent>()
@@ -379,7 +379,7 @@ class ReissueDocumentTest {
         storePlainMetadata(PID_MDOC)
         val manager = manager()
         every { manager.issuerCreator } returns mockk {
-            coEvery { createIssuer(any<String>(), any<List<CredentialConfigurationIdentifier>>(), any(), any()) } throws
+            coEvery { createIssuer(any<String>(), any<List<CredentialConfigurationIdentifier>>(), any(), any(), any()) } throws
                 IllegalStateException("The issuer cannot be reached")
         }
         val end = CompletableDeferred<IssueEvent>()
@@ -482,7 +482,7 @@ class ReissueDocumentTest {
         )
     ) {
         every { this@spyk.issuerCreator } returns mockk {
-            coEvery { createIssuer(any<String>(), any(), any(), captureNullable(existingClientAttestationKeys)) } returns
+            coEvery { createIssuer(any<String>(), any(), any(), captureNullable(existingClientAttestationKeys), any()) } returns
                 IssuerCreation(issuer, null, CLIENT_ATTESTATION_KEY_OF_THE_ISSUANCE)
             every { clientAuthentication } returns ClientAuthentication.None("client")
             every { dpopKeyAlias } returns null

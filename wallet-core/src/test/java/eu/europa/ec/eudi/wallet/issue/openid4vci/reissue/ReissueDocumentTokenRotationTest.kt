@@ -45,6 +45,7 @@ import eu.europa.ec.eudi.wallet.issue.openid4vci.reissue.IssuanceMetadata
 import eu.europa.ec.eudi.wallet.issue.openid4vci.reissue.ReissuanceAuthorizationException
 import eu.europa.ec.eudi.wallet.issue.openid4vci.tokens.IssuanceMetadataStore
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -100,6 +101,17 @@ class ReissueDocumentTokenRotationTest {
             )
         }
     }
+
+    @Test
+    fun `a re-issuance uses the authorization server that issued the tokens`() =
+        runBlocking {
+            store("mdoc", refreshToken = "rt-0")
+            val creator = issuerCreator(rotatingIssuer)
+
+            manager(rotatingIssuer, issuerCreator = creator).reissue("mdoc")
+
+            coVerify { creator.createIssuer(any<String>(), any(), any(), any(), "https://auth.example.com") }
+        }
 
     @Test
     fun `a rotated refresh token is stored for every document of the authorization even when issuance then fails`() =
@@ -206,11 +218,16 @@ class ReissueDocumentTokenRotationTest {
             Outcome.failure(IllegalStateException("No document is created in these tests"))
     }
 
-    private fun manager(issuer: Issuer, tokenCipher: AeadCipher = this.tokenCipher): DefaultOpenId4VciManager {
+    private fun issuerCreator(issuer: Issuer) = mockk<IssuerCreator>(relaxed = true) {
+        coEvery { createIssuer(any<String>(), any(), any(), any(), any()) } returns IssuerCreation(issuer, null, null)
+    }
+
+    private fun manager(
+        issuer: Issuer,
+        tokenCipher: AeadCipher = this.tokenCipher,
+        issuerCreator: IssuerCreator = issuerCreator(issuer),
+    ): DefaultOpenId4VciManager {
         every { issuer.credentialOffer } returns credentialOffer()
-        val issuerCreator = mockk<IssuerCreator>(relaxed = true) {
-            coEvery { createIssuer(any<String>(), any(), any(), any()) } returns IssuerCreation(issuer, null, null)
-        }
         return spyk(
             DefaultOpenId4VciManager(
                 context = mockk(relaxed = true),
