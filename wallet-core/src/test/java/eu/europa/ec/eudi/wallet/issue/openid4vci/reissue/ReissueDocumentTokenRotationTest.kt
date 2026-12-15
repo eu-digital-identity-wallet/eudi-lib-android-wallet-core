@@ -225,9 +225,10 @@ class ReissueDocumentTokenRotationTest {
     private fun manager(
         issuer: Issuer,
         tokenCipher: AeadCipher = this.tokenCipher,
-        issuerCreator: IssuerCreator = issuerCreator(issuer),
+        issuerCreator: IssuerCreator? = null,
     ): DefaultOpenId4VciManager {
         every { issuer.credentialOffer } returns credentialOffer()
+        val creator = issuerCreator ?: issuerCreator(issuer)
         return spyk(
             DefaultOpenId4VciManager(
                 context = mockk(relaxed = true),
@@ -242,7 +243,7 @@ class ReissueDocumentTokenRotationTest {
                 tokenCipher = tokenCipher,
             )
         ) {
-            every { this@spyk.issuerCreator } returns issuerCreator
+            every { this@spyk.issuerCreator } returns creator
         }
     }
 
