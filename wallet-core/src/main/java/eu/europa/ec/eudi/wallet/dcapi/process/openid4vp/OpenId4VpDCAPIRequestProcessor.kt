@@ -16,6 +16,7 @@
 
 package eu.europa.ec.eudi.wallet.dcapi.process.openid4vp
 
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIRequest
 import eu.europa.ec.eudi.wallet.dcapi.internal.*
@@ -55,6 +56,10 @@ import kotlinx.serialization.json.jsonObject
  *
  * It resolves the request through the OpenID4VP library's Digital Credential API channel and reuses
  * [DcqlRequestProcessor] for credential matching, since the resolved request carries a DCQL query.
+ *
+ * When the user selected documents in the credential picker, only those are offered. When they do
+ * not satisfy the request, the result is a [RequestProcessor.ProcessedRequest.Failure] with a
+ * [DCAPIException].
  *
  * @param openId4VpConfig the wallet's OpenID4VP configuration.
  * @param dcqlRequestProcessor the processor that matches the DCQL query against stored documents.
@@ -136,13 +141,14 @@ class OpenId4VpDCAPIRequestProcessor(
 
                     else -> {
                         val filtered = dcql.presentmentData.filterByCredentialIds(selectedIds)
-                        if (filtered.useCases.isEmpty()) {
-                            logger?.e(TAG, "OS-picker selection $selectedIds matched no DCQL candidate; using all matches")
-                            dcql
-                        } else {
-                            logger?.d(TAG, "Scoped DCQL presentment to picker selection: $selectedIds")
-                            dcql.withPresentmentData(filtered)
+                        if (filtered.useCases.isEmpty() || !dcql.presentmentData.isSatisfiedBy(selectedIds)) {
+                            logger?.e(TAG, "OS-picker selection $selectedIds does not satisfy the request")
+                            return RequestProcessor.ProcessedRequest.Failure(
+                                DCAPIException("The selected document does not satisfy the request"),
+                            )
                         }
+                        logger?.d(TAG, "Scoped DCQL presentment to picker selection: $selectedIds")
+                        dcql.withPresentmentData(filtered)
                     }
                 }
 
