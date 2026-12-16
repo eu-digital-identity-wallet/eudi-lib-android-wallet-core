@@ -19,6 +19,7 @@ package eu.europa.ec.eudi.wallet.dcapi.registration
 import android.content.Context
 import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
 import eu.europa.ec.eudi.wallet.dcapi.internal.getAppName
 import eu.europa.ec.eudi.wallet.dcapi.internal.getLocale
 import eu.europa.ec.eudi.wallet.dcapi.internal.getMatcher
@@ -29,6 +30,7 @@ import eu.europa.ec.eudi.wallet.document.format.MsoMdocData
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcData
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
+import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -183,12 +185,63 @@ class DCAPICredentialRegistryTest {
         assertEquals(emptyList(), entry["wildcardPaths"].strings())
     }
 
-    private suspend fun register(document: IssuedDocument): CBORObject {
+    @Test
+    fun `with TYPES_ONLY an SD-JWT VC document has no claims and the names the issuer declares`(): Unit =
+        runBlocking {
+            val document = sdJwtVcDocument("""{"family_name": "Doe", "nationalities": ["GR"]}""")
+            every { document.issuerMetadata } returns issuerMetadata(
+                listOf("family_name") to "Family name",
+                listOf("nationalities") to "Nationalities",
+                // ["nationalities", null] of the issuer is stored without the null.
+                listOf("nationalities") to "Nationality",
+                listOf("addresses", "city") to "City",
+                listOf("portrait") to "Portrait",
+                listOf("sex") to null,
+            )
+
+            val entry = register(document, DCAPIRegisteredData.TYPES_ONLY)["sdjwt"]
+
+            assertEquals(
+                setOf("documentId", "vct", "credentialProfiles", "omitClaims", "claimDisplayNames"),
+                entry.keys.map { it.AsString() }.toSet(),
+            )
+            assertEquals(true, entry["omitClaims"].AsBoolean())
+            assertEquals(
+                mapOf(
+                    "family_name" to "Family name",
+                    "nationalities" to "Nationalities",
+                    "addresses.city" to "City",
+                    "portrait" to "Portrait",
+                ),
+                entry["claimDisplayNames"].entries.associate { (key, value) -> key.AsString() to value.AsString() },
+            )
+        }
+
+    @Test
+    fun `with TYPES_ONLY an mdoc document has no claims and the names the issuer declares`(): Unit = runBlocking {
+        val document = mdocDocument()
+        every { document.issuerMetadata } returns issuerMetadata(listOf(DOC_TYPE, "family_name") to "Family name")
+
+        val entry = register(document, DCAPIRegisteredData.TYPES_ONLY)["mdoc"]
+
+        assertEquals(
+            setOf("documentId", "docType", "credentialProfiles", "omitClaims", "claimDisplayNames"),
+            entry.keys.map { it.AsString() }.toSet(),
+        )
+        assertEquals(true, entry["omitClaims"].AsBoolean())
+        assertEquals("Family name", entry["claimDisplayNames"]["$DOC_TYPE.family_name"].AsString())
+    }
+
+    private suspend fun register(
+        document: IssuedDocument,
+        registeredData: DCAPIRegisteredData = DCAPIRegisteredData.TYPES_AND_ATTRIBUTES,
+    ): CBORObject {
         val registry = DCAPICredentialRegistry(
             context = context,
             documents = listOf(document),
             id = "registry",
             protocols = DCAPIProtocol.entries,
+            registeredData = registeredData,
             ioDispatcher = Dispatchers.Unconfined,
         ).single()
         return CBORObject.DecodeFromBytes(registry.credentials)["credentials"].values.single()
@@ -223,6 +276,23 @@ class DCAPICredentialRegistryTest {
         every { data } returns documentData
         coEvery { getCredentials() } returns credentials.toList()
     }
+
+    /** Issuer metadata with the name of each claim path in English and in Greek. */
+    private fun issuerMetadata(vararg claims: Pair<List<String>, String?>) = IssuerMetadata(
+        documentConfigurationIdentifier = "pid",
+        display = emptyList(),
+        claims = claims.map { (path, name) ->
+            IssuerMetadata.Claim(
+                path = path,
+                display = listOf(
+                    IssuerMetadata.Claim.Display(name = "Όνομα", locale = Locale.forLanguageTag("el")),
+                    IssuerMetadata.Claim.Display(name = name, locale = Locale.ENGLISH),
+                ),
+            )
+        },
+        credentialIssuerIdentifier = "https://issuer.example",
+        issuerDisplay = null,
+    )
 
     private suspend fun sdJwtVcCredential(
         issuerCurve: EcCurve,

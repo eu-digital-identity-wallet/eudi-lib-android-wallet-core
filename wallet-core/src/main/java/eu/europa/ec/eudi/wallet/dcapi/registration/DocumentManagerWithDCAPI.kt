@@ -17,6 +17,7 @@
 package eu.europa.ec.eudi.wallet.dcapi.registration
 
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
 import eu.europa.ec.eudi.wallet.document.DocumentId
 import eu.europa.ec.eudi.wallet.document.DocumentManager
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
@@ -36,6 +37,7 @@ import org.multipaz.context.applicationContext
  *
  * @property delegate the document manager this class wraps and delegates to.
  * @property supportedProtocols the protocols the wallet processes; passed to the registration.
+ * @property registeredData the data of each document to register; passed to the registration.
  * @property logger optional logger for logging events.
  * @property dcapiRegistration the registration used to register documents; when not provided,
  *   [DefaultDCAPIRegistration] is used.
@@ -44,6 +46,7 @@ import org.multipaz.context.applicationContext
 internal class DocumentManagerWithDCAPI(
     private val delegate: DocumentManager,
     private val supportedProtocols: List<DCAPIProtocol>,
+    private val registeredData: DCAPIRegisteredData,
     private val logger: Logger? = null,
     private val dcapiRegistration: DCAPIRegistration? = null
     ) : DocumentManager by delegate {
@@ -53,6 +56,7 @@ internal class DocumentManagerWithDCAPI(
             context = applicationContext,
             documentManager = delegate,
             supportedProtocols = supportedProtocols,
+            registeredData = registeredData,
             logger = logger
         )
     }

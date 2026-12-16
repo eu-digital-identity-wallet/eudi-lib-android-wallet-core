@@ -21,6 +21,7 @@ import android.content.Context
 import androidx.credentials.registry.provider.ClearCredentialRegistryRequest
 import androidx.credentials.registry.provider.RegistryManager
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
 import eu.europa.ec.eudi.wallet.document.DocumentManager
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
@@ -46,6 +47,8 @@ import kotlinx.coroutines.withContext
  * @property documentManager the document manager used to fetch the issued documents.
  * @property supportedProtocols the protocols the wallet processes; determines which document
  *   formats are registered.
+ * @property registeredData the data of each document that is registered, the value of
+ *   [DCAPIConfig.registeredData][eu.europa.ec.eudi.wallet.dcapi.DCAPIConfig.registeredData].
  * @property logger optional logger.
  * @property ioDispatcher coroutine dispatcher used for I/O bound work.
  */
@@ -54,6 +57,7 @@ class DefaultDCAPIRegistration(
     private val context: Context,
     private val documentManager: DocumentManager,
     private val supportedProtocols: List<DCAPIProtocol>,
+    private val registeredData: DCAPIRegisteredData,
     private var logger: Logger? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : DCAPIRegistration {
@@ -91,7 +95,8 @@ class DefaultDCAPIRegistration(
                         id = REGISTRY_ID,
                         logger = logger,
                         ioDispatcher = ioDispatcher,
-                        protocols = supportedProtocols
+                        protocols = supportedProtocols,
+                        registeredData = registeredData,
                     )
                 }
 

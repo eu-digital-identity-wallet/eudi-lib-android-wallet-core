@@ -179,6 +179,66 @@ val customWallet = EudiWallet(context, config) {
 }
 ```
 
+#### Data registered with Credential Manager
+
+The wallet registers its documents with Android Credential Manager, which runs a matcher over this
+registration to decide which documents the credential picker offers for a request.
+`withRegisteredData(...)` selects what is registered for each document. It has two values:
+
+| `DCAPIRegisteredData` | What is registered for each document | What the picker offers | What the picker shows |
+|---|---|---|---|
+| `TYPES_ONLY` | The document type (`docType` or `vct`), the document name, the issuer logo, and the claim names that the issuer declares for the document type. No claims of the document and no values. | Every document of the requested type, also when it does not have a requested claim or value. | The requested claims by name, without values. |
+| `TYPES_AND_ATTRIBUTES` (default) | The document type, the document name, the issuer logo, and every claim of the document with its value. | Only the documents that have the requested claims and match the requested `values`. For an `org-iso-mdoc` request of version 1.0, one requested element is enough. | The requested claims with their values. |
+
+With both values, the registration also has the protocols each document is offered over and the
+signature algorithms of its credentials, which the picker compares with the `vp_formats_supported` of
+the verifier.
+
+**`TYPES_AND_ATTRIBUTES` is the default**, so that the picker offers only the documents that have the
+requested claims and values. It does not follow OIDFVP-HAIP-ADD-API-01 and ISO/IEC 18013-ADD-API-01 of
+Commission Implementing Regulation (EU) 2026/1731. These requirements state that the wallet discloses
+the types of the stored attestations to the mediating API, but "shall not disclose the attributes and
+their values". **A wallet that follows these requirements sets `TYPES_ONLY`.**
+
+With `TYPES_ONLY`, the claim names come from the claim metadata that the issuer published for the
+document type (`IssuerMetadata.claims`): every claim the issuer declares for the type, whether the
+document has it or not. They do not show which claims a document has. When the issuer published no
+claim metadata, the picker shows the claim identifiers of the request (for example `family_name`).
+
+To register only the types:
+
+```kotlin
+val config = EudiWalletConfig()
+    .configureDCAPI {
+        withEnabled(true)
+        withSupportedProtocols(DCAPIProtocol.OPENID4VP_V1_SIGNED)
+        withRegisteredData(DCAPIRegisteredData.TYPES_ONLY) // default: TYPES_AND_ATTRIBUTES
+    }
+```
+
+#### Updating the registration
+
+The wallet registers its documents again each time a document is stored or deleted. An app update
+does not change the existing registration, and neither does a change of `withRegisteredData(...)` or
+`withSupportedProtocols(...)`. In these cases, register the documents once, in a coroutine:
+
+```kotlin
+val dcapiConfig = wallet.config.dcapiConfig ?: return
+DefaultDCAPIRegistration(
+    context = context,
+    documentManager = wallet,
+    supportedProtocols = dcapiConfig.supportedProtocols.toList(),
+    registeredData = dcapiConfig.registeredData,
+).registerCredentials()
+```
+
+Until then the previous registration stays active. For example, a wallet that updates from a version
+that registered the claims keeps them, with their values, in Credential Manager, also when the
+setting is `TYPES_ONLY`.
+
+An app that provides its own `DCAPIRegistration` calls `registerCredentials()` of that one instead.
+Once per update is enough: each registration downloads the logos of the issuers.
+
 ### Verifier Origin Handling
 
 When the wallet receives a DCAPI request, it must determine the **origin** of the verifier and bind
