@@ -31,6 +31,7 @@ import androidx.credentials.registry.provider.selectedCredentialSet
 import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
 import org.multipaz.presentment.PresentmentData
+import org.multipaz.presentment.PresentmentUseCaseSolution
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Locale
@@ -246,14 +247,19 @@ internal fun PresentmentData.filterByCredentialIds(
     credentialIds: Set<String>,
 ): PresentmentData {
     val useCases = useCases.mapNotNull { useCase ->
-        val solutions = useCase.solutions.filter { solution ->
-            solution.matches.all { it.credential.document.identifier in credentialIds }
-        }
+        val solutions = useCase.solutions.filter { it.usesOnly(credentialIds) }
         if (solutions.isEmpty()) null
         else useCase.copy(optional = false, solutions = solutions)
     }
     return PresentmentData(useCases = useCases)
 }
+
+/** Whether every required use case has a solution that uses only the documents in [credentialIds]. */
+internal fun PresentmentData.isSatisfiedBy(credentialIds: Set<String>): Boolean =
+    useCases.filterNot { it.optional }.all { useCase -> useCase.solutions.any { it.usesOnly(credentialIds) } }
+
+private fun PresentmentUseCaseSolution.usesOnly(credentialIds: Set<String>): Boolean =
+    matches.all { it.credential.document.identifier in credentialIds }
 
 /**
  * Wraps a DC API response payload as `{ "protocol": <protocol>, "data": <data> }` inside a

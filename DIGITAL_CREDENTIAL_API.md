@@ -198,7 +198,9 @@ the verifier.
 requested claims and values. It does not follow OIDFVP-HAIP-ADD-API-01 and ISO/IEC 18013-ADD-API-01 of
 Commission Implementing Regulation (EU) 2026/1731. These requirements state that the wallet discloses
 the types of the stored attestations to the mediating API, but "shall not disclose the attributes and
-their values". **A wallet that follows these requirements sets `TYPES_ONLY`.**
+their values". **A wallet that follows these requirements sets `TYPES_ONLY`.** With `TYPES_ONLY` the
+picker can offer a document that does not satisfy the request, see
+[When the selected document does not satisfy the request](#when-the-selected-document-does-not-satisfy-the-request).
 
 With `TYPES_ONLY`, the claim names come from the claim metadata that the issuer published for the
 document type (`IssuerMetadata.claims`): every claim the issuer declares for the type, whether the
@@ -215,6 +217,43 @@ val config = EudiWalletConfig()
         withRegisteredData(DCAPIRegisteredData.TYPES_ONLY) // default: TYPES_AND_ATTRIBUTES
     }
 ```
+
+#### When the selected document does not satisfy the request
+
+With `TYPES_ONLY` the picker knows the type of each document, but not its claims. **A document can
+therefore appear in the picker and still not satisfy the request**, because it does not have a
+requested claim, or because its value is not one of the requested `values`. The wallet checks this
+only after the user selects the document.
+
+For example, a verifier requests the `birthdate` of a PID over OpenID4VP. The wallet has two PIDs, and
+only the second has a `birthdate`:
+
+| The user selects | `TYPES_ONLY` | `TYPES_AND_ATTRIBUTES` |
+|---|---|---|
+| the first PID | It is in the picker. After the selection, the request fails with an error. | It is not in the picker. |
+| the second PID | It is in the picker. The wallet continues with it. | It is in the picker. The wallet continues with it. |
+
+The wallet never replaces the selected document with another one. `TransferEvent.RequestReceived`
+then has a `RequestProcessor.ProcessedRequest.Failure`, which `event.processedRequest.getOrThrow()`
+throws, and no response is created. The error is a `DCAPIException`. A request with
+`transaction_data` can also fail with an `OpenId4VpRequestException`, when no matching document of the
+wallet can authorize the transaction. The app tells the user that the selected document cannot be used
+for this request, so that the user can start again and select another one.
+
+If the app returns the error with `DCAPIException.toIntent()`, the verifier receives its message and
+learns that the user has a document of the requested type that does not satisfy the request.
+
+The request fails in these cases:
+
+- **OpenID4VP:** a required credential of the request is not satisfied by the selected documents, or
+  none of the selected documents matches the request. A selected document that does not match is left
+  out when the others satisfy the request, for example when it is for an optional `credential_sets`
+  entry.
+- **ISO mdoc (`org-iso-mdoc`):** none of the selected documents has a requested element. When a
+  document has only some of the requested elements, the wallet continues with those.
+
+With `TYPES_AND_ATTRIBUTES` the same check applies, but it rarely fails, because the picker has already
+compared the claims. It fails, for example, when the selected document has expired.
 
 #### Updating the registration
 
