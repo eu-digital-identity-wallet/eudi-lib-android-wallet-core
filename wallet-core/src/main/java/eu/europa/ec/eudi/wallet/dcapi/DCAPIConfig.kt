@@ -25,6 +25,8 @@ package eu.europa.ec.eudi.wallet.dcapi
  * will be used, see file in assets/privilegedUserAgents.json
  * @property supportedProtocols the DC API protocols this wallet will process; mandatory (non-empty)
  * when [enabled].
+ * @property registeredData the data of each document that is registered with Android Credential
+ * Manager, defaults to [DCAPIRegisteredData.TYPES_AND_ATTRIBUTES].
  */
 class DCAPIConfig private constructor(private val builder: Builder) {
 
@@ -41,6 +43,9 @@ class DCAPIConfig private constructor(private val builder: Builder) {
      */
     val supportedProtocols: Set<DCAPIProtocol>
         get() = builder.supportedProtocols
+
+    val registeredData: DCAPIRegisteredData
+        get() = builder.registeredData
 
     /**
      * Builder for [DCAPIConfig].
@@ -81,6 +86,24 @@ class DCAPIConfig private constructor(private val builder: Builder) {
          */
         fun withSupportedProtocols(vararg protocols: DCAPIProtocol) = apply {
             this.supportedProtocols = protocols.toSet()
+        }
+
+        var registeredData: DCAPIRegisteredData = DCAPIRegisteredData.TYPES_AND_ATTRIBUTES
+            private set
+
+        /**
+         * Sets the data of each document that is registered with Android Credential Manager. An app
+         * that provides its own
+         * [DCAPIRegistration][eu.europa.ec.eudi.wallet.dcapi.registration.DCAPIRegistration] must
+         * also pass this value to each
+         * [DefaultDCAPIRegistration][eu.europa.ec.eudi.wallet.dcapi.registration.DefaultDCAPIRegistration]
+         * it creates. An existing registration changes when a document is stored or deleted, or when
+         * the app calls
+         * [registerCredentials][eu.europa.ec.eudi.wallet.dcapi.registration.DCAPIRegistration.registerCredentials].
+         * @param registeredData the data to register, [DCAPIRegisteredData.TYPES_AND_ATTRIBUTES] by default
+         */
+        fun withRegisteredData(registeredData: DCAPIRegisteredData) = apply {
+            this.registeredData = registeredData
         }
 
         fun build(): DCAPIConfig {

@@ -23,6 +23,7 @@ import android.graphics.BitmapFactory
 import androidx.credentials.registry.provider.digitalcredentials.DigitalCredentialRegistry
 import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
 import com.upokecenter.cbor.CBORType
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocData
@@ -55,9 +56,9 @@ import java.net.URL
  * Registers the wallet's issued documents with the Credential Manager, for the Digital Credential
  * API (DCAPI).
  *
- * It registers both MSO mdoc and SD-JWT VC documents, encoding their display fields and claims so
- * they can be matched against and presented to verifiers, and advertises the protocols the wallet
- * supports. Each document also carries the exchange protocols it can be presented over, so a
+ * It registers both MSO mdoc and SD-JWT VC documents, encoding the data that [DCAPIRegisteredData]
+ * selects so they can be matched against and presented to verifiers, and advertises the protocols the
+ * wallet supports. Each document also carries the exchange protocols it can be presented over, so a
  * document is only offered for a request whose protocol it supports (for example, SD-JWT VC
  * documents are offered over OpenID4VP but not over the ISO mdoc protocol).
  *
@@ -67,6 +68,7 @@ import java.net.URL
  *     documents = issuedDocuments,
  *     id = "eudi-credential-registry-v1",
  *     protocols = supportedProtocols,
+ *     registeredData = DCAPIRegisteredData.TYPES_ONLY,
  * )
  * registryManager.registerCredentials(registry)
  * ```
@@ -98,6 +100,8 @@ internal class DCAPICredentialRegistry private constructor(
         private const val VCT = "vct"
         private const val CLAIMS = "claims"
         private const val WILDCARD_PATHS = "wildcardPaths"
+        private const val OMIT_CLAIMS = "omitClaims"
+        private const val CLAIM_DISPLAY_NAMES = "claimDisplayNames"
         private const val CREDENTIAL_PROFILES = "credentialProfiles"
         private const val ISSUER_ALGS = "issuerAlgs"
         private const val DEVICE_ALGS = "deviceAlgs"
@@ -110,6 +114,7 @@ internal class DCAPICredentialRegistry private constructor(
          * @param documents the issued documents to register (MSO mdoc and SD-JWT VC).
          * @param id unique registry identifier, at most 64 characters.
          * @param protocols the protocols to advertise for the registered documents.
+         * @param registeredData the data of each document to register.
          * @param logger optional logger.
          * @param ioDispatcher dispatcher used for network I/O (logo download) and asset reading.
          */
@@ -118,10 +123,11 @@ internal class DCAPICredentialRegistry private constructor(
             documents: List<IssuedDocument>,
             id: String,
             protocols: List<DCAPIProtocol>,
+            registeredData: DCAPIRegisteredData,
             logger: Logger? = null,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): List<DCAPICredentialRegistry> = withContext(ioDispatcher) {
-            val credentials = documents.toCredentialBytes(context, logger, ioDispatcher, protocols)
+            val credentials = documents.toCredentialBytes(context, logger, ioDispatcher, protocols, registeredData)
             val matcher = context.getMatcher(DEFAULT_MATCHER_FILE)
             listOf(DCAPICredentialRegistry(id, credentials, matcher))
         }
@@ -138,13 +144,15 @@ internal class DCAPICredentialRegistry private constructor(
          * `credentialProfiles`, the algorithms of each credential that
          * [IssuedDocument.getCredentials] returns, which are matched against the
          * `vp_formats_supported` of the verifier. When it is empty, the matcher does not show the
-         * document for any request. A document that cannot be serialized is left out.
+         * document for any request. With [DCAPIRegisteredData.TYPES_ONLY] an entry has no claims, see
+         * [addClaimDisplayNames]. A document that cannot be serialized is left out.
          */
         private suspend fun List<IssuedDocument>.toCredentialBytes(
             context: Context,
             logger: Logger?,
             ioDispatcher: CoroutineDispatcher,
-            protocols: List<DCAPIProtocol>
+            protocols: List<DCAPIProtocol>,
+            registeredData: DCAPIRegisteredData,
         ): ByteArray {
             val credentialsArray = CBORObject.NewArray()
             forEach { document ->
@@ -165,14 +173,14 @@ internal class DCAPICredentialRegistry private constructor(
                             logger?.d(TAG, "Adding mdoc credential id=${document.id}, docType=${format.docType}")
                             // MSO mdoc can be presented over every supported protocol.
                             credential.Add(PROTOCOLS, protocols.toProtocolsCbor())
-                            credential.Add(MDOC, document.toMdocEntry(format, context))
+                            credential.Add(MDOC, document.toMdocEntry(format, context, registeredData))
                         }
 
                         is SdJwtVcFormat -> {
                             logger?.d(TAG, "Adding SD-JWT VC credential id=${document.id}, vct=${format.vct}")
                             // SD-JWT VC can be presented over OpenID4VP.
                             credential.Add(PROTOCOLS, protocols.filter { it.isOpenId4Vp }.toProtocolsCbor())
-                            credential.Add(SDJWT, document.toSdJwtEntry(format, context))
+                            credential.Add(SDJWT, document.toSdJwtEntry(format, context, registeredData))
                         }
                     }
                     credentialsArray.Add(credential)
@@ -195,38 +203,53 @@ internal class DCAPICredentialRegistry private constructor(
         private fun List<DCAPIProtocol>.toProtocolsCbor(): CBORObject =
             CBORObject.NewArray().apply { forEach { Add(it.identifier) } }
 
-        /** Builds the `mdoc` entry: docType + credential profiles + claims grouped by namespace. */
-        private suspend fun IssuedDocument.toMdocEntry(format: MsoMdocFormat, context: Context): CBORObject =
+        /**
+         * Builds the `mdoc` entry: docType + credential profiles + claims grouped by namespace, or no
+         * claims with [DCAPIRegisteredData.TYPES_ONLY].
+         */
+        private suspend fun IssuedDocument.toMdocEntry(
+            format: MsoMdocFormat,
+            context: Context,
+            registeredData: DCAPIRegisteredData,
+        ): CBORObject = CBORObject.NewMap().apply {
+            Add(DOCUMENT_ID, id)
+            Add(DOC_TYPE, format.docType)
+            Add(CREDENTIAL_PROFILES, mdocCredentialProfiles())
+            when (registeredData) {
+                DCAPIRegisteredData.TYPES_ONLY ->
+                    addClaimDisplayNames(issuerMetadata, context.getLocale().language)
+
+                DCAPIRegisteredData.TYPES_AND_ATTRIBUTES ->
+                    Add(NAMESPACES, (data as MsoMdocData).toNamespacesCbor(context.getLocale().language))
+            }
+        }
+
+        private fun MsoMdocData.toNamespacesCbor(localeLanguage: String): CBORObject =
             CBORObject.NewMap().apply {
-                Add(DOCUMENT_ID, id)
-                Add(DOC_TYPE, format.docType)
-                Add(CREDENTIAL_PROFILES, mdocCredentialProfiles())
-                Add(NAMESPACES, CBORObject.NewMap().apply {
-                    (data as MsoMdocData).claims.groupBy { it.nameSpace }
-                        .forEach { (nameSpace, elements) ->
-                            val namespaceBuilder = CBORObject.NewMap()
-                            elements.forEach { element ->
-                                val displayName = element.issuerMetadata?.display?.find {
-                                    it.locale?.language == context.getLocale().language
-                                }?.name ?: element.dataElementName
-                                val displayedValue =
-                                    if (Cbor.toDiagnostics(element.rawValue).startsWith("h'")) {
-                                        "${element.rawValue.size} bytes"
-                                    } else {
-                                        Cbor.toDiagnostics(element.rawValue)
-                                    }
-                                namespaceBuilder.Add(
-                                    element.dataElementName,
-                                    CBORObject.NewArray().apply {
-                                        Add(displayName)
-                                        Add(displayedValue)
-                                        Add(element.rawValue.toMatchValue())
-                                    }
-                                )
-                            }
-                            Add(nameSpace, namespaceBuilder)
+                claims.groupBy { it.nameSpace }
+                    .forEach { (nameSpace, elements) ->
+                        val namespaceBuilder = CBORObject.NewMap()
+                        elements.forEach { element ->
+                            val displayName = element.issuerMetadata?.display?.find {
+                                it.locale?.language == localeLanguage
+                            }?.name ?: element.dataElementName
+                            val displayedValue =
+                                if (Cbor.toDiagnostics(element.rawValue).startsWith("h'")) {
+                                    "${element.rawValue.size} bytes"
+                                } else {
+                                    Cbor.toDiagnostics(element.rawValue)
+                                }
+                            namespaceBuilder.Add(
+                                element.dataElementName,
+                                CBORObject.NewArray().apply {
+                                    Add(displayName)
+                                    Add(displayedValue)
+                                    Add(element.rawValue.toMatchValue())
+                                }
+                            )
                         }
-                })
+                        Add(nameSpace, namespaceBuilder)
+                    }
             }
 
         /**
@@ -235,21 +258,49 @@ internal class DCAPICredentialRegistry private constructor(
          * requested claim path is looked up by its full dot-joined path, so a nested claim must be
          * registered under its full path. Each entry is a 3-element
          * `[displayName, value, matchValue]` array. `wildcardPaths` lists the keys in which `null` is
-         * the `null` of a claims path pointer and not the name of an object key.
+         * the `null` of a claims path pointer and not the name of an object key. With
+         * [DCAPIRegisteredData.TYPES_ONLY] the entry has no claims.
          */
-        private suspend fun IssuedDocument.toSdJwtEntry(format: SdJwtVcFormat, context: Context): CBORObject =
-            CBORObject.NewMap().apply {
-                Add(DOCUMENT_ID, id)
-                Add(VCT, format.vct)
-                Add(CREDENTIAL_PROFILES, sdJwtCredentialProfiles())
-                val claims = CBORObject.NewMap()
-                val wildcardPaths = CBORObject.NewArray()
-                (data as SdJwtVcData).claims.forEach {
-                    claims.addSdJwtClaim(it, parentKey = null, parentName = null, context.getLocale().language, wildcardPaths)
+        private suspend fun IssuedDocument.toSdJwtEntry(
+            format: SdJwtVcFormat,
+            context: Context,
+            registeredData: DCAPIRegisteredData,
+        ): CBORObject = CBORObject.NewMap().apply {
+            Add(DOCUMENT_ID, id)
+            Add(VCT, format.vct)
+            Add(CREDENTIAL_PROFILES, sdJwtCredentialProfiles())
+            when (registeredData) {
+                DCAPIRegisteredData.TYPES_ONLY ->
+                    addClaimDisplayNames(issuerMetadata, context.getLocale().language)
+
+                DCAPIRegisteredData.TYPES_AND_ATTRIBUTES -> {
+                    val claims = CBORObject.NewMap()
+                    val wildcardPaths = CBORObject.NewArray()
+                    (data as SdJwtVcData).claims.forEach {
+                        claims.addSdJwtClaim(it, parentKey = null, parentName = null, context.getLocale().language, wildcardPaths)
+                    }
+                    Add(CLAIMS, claims)
+                    Add(WILDCARD_PATHS, wildcardPaths)
                 }
-                Add(CLAIMS, claims)
-                Add(WILDCARD_PATHS, wildcardPaths)
             }
+        }
+
+        /**
+         * Adds `omitClaims` and `claimDisplayNames` to [this] entry. With `omitClaims` the matcher
+         * takes every requested claim as present and the picker shows its name without a value. The
+         * names are those that the issuer declares for the document type in [issuerMetadata], whether
+         * the document has the claim or not, under their dot-joined path.
+         */
+        private fun CBORObject.addClaimDisplayNames(issuerMetadata: IssuerMetadata?, localeLanguage: String) {
+            Add(OMIT_CLAIMS, true)
+            Add(CLAIM_DISPLAY_NAMES, CBORObject.NewMap().apply {
+                issuerMetadata?.claims.orEmpty().forEach { claim ->
+                    val key = claim.path.joinToString(".")
+                    val name = claim.display.find { it.locale?.language == localeLanguage }?.name
+                    if (name != null && !ContainsKey(key)) Add(key, name)
+                }
+            })
+        }
 
         /**
          * The COSE algorithms of each credential: those that `issuerauth_alg_values` and

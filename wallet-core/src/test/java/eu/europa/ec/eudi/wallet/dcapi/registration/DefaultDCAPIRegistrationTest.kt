@@ -20,15 +20,19 @@ import android.content.Context
 import androidx.credentials.registry.provider.RegisterCredentialsRequest
 import androidx.credentials.registry.provider.RegistryManager
 import com.upokecenter.cbor.CBORObject
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIConfig
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRegisteredData
 import eu.europa.ec.eudi.wallet.dcapi.internal.getAppName
 import eu.europa.ec.eudi.wallet.dcapi.internal.getLocale
 import eu.europa.ec.eudi.wallet.dcapi.internal.getMatcher
 import eu.europa.ec.eudi.wallet.document.DocumentManager
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.eudi.wallet.document.Outcome
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocData
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -41,9 +45,12 @@ import org.junit.Before
 import org.junit.Test
 import org.multipaz.cbor.Cbor
 import org.multipaz.cbor.Tstr
+import org.multipaz.context.applicationContext
 import org.multipaz.document.NameSpacedData
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class DefaultDCAPIRegistrationTest {
 
@@ -99,18 +106,50 @@ class DefaultDCAPIRegistrationTest {
         assertEquals(listOf("read", "clear", "register"), events)
     }
 
-    private fun registration(documents: List<IssuedDocument>): DefaultDCAPIRegistration {
-        val documentManager = mockk<DocumentManager> {
-            every { getDocuments(predicate = any()) } returns documents
-            every { getDocuments(predicate = null) } returns documents
-        }
-        return DefaultDCAPIRegistration(
+    @Test
+    fun `the claims of a document are registered with the default of the configuration`(): Unit = runBlocking {
+        DefaultDCAPIRegistration(
             context = context,
-            documentManager = documentManager,
+            documentManager = documentManager(listOf(mdocDocument())),
             supportedProtocols = listOf(DCAPIProtocol.ISO_MDOC),
+            registeredData = DCAPIConfig.Builder().build().registeredData,
             ioDispatcher = Dispatchers.Unconfined,
-        )
+        ).registerCredentials()
+
+        val credentials = CBORObject.DecodeFromBytes(registered.single().credentials)["credentials"]
+        assertTrue(credentials.values.single()["mdoc"].ContainsKey("namespaces"))
     }
+
+    @Test
+    fun `the document manager registers the data that the setting selects`() {
+        mockkStatic("org.multipaz.context.ContextUtilKt")
+        every { applicationContext } returns context
+        val delegate = documentManager(listOf(mdocDocument()))
+        every { delegate.deleteDocumentById(any()) } returns Outcome.success(null)
+
+        DocumentManagerWithDCAPI(
+            delegate = delegate,
+            supportedProtocols = listOf(DCAPIProtocol.ISO_MDOC),
+            registeredData = DCAPIRegisteredData.TYPES_ONLY,
+        ).deleteDocumentById("other")
+
+        coVerify(timeout = 5_000) { registryManager.registerCredentials(any()) }
+        val credentials = CBORObject.DecodeFromBytes(registered.single().credentials)["credentials"]
+        assertFalse(credentials.values.single()["mdoc"].ContainsKey("namespaces"))
+    }
+
+    private fun documentManager(documents: List<IssuedDocument>): DocumentManager = mockk {
+        every { getDocuments(predicate = any()) } returns documents
+        every { getDocuments(predicate = null) } returns documents
+    }
+
+    private fun registration(documents: List<IssuedDocument>) = DefaultDCAPIRegistration(
+        context = context,
+        documentManager = documentManager(documents),
+        supportedProtocols = listOf(DCAPIProtocol.ISO_MDOC),
+        registeredData = DCAPIRegisteredData.TYPES_AND_ATTRIBUTES,
+        ioDispatcher = Dispatchers.Unconfined,
+    )
 
     private fun mdocDocument(onDataRead: () -> Unit = {}): IssuedDocument {
         val nameSpacedData = NameSpacedData.Builder()
