@@ -344,10 +344,12 @@ eudiWallet.addTransferEventListener { event ->
                 as RequestProcessor.ProcessedRequest.Success
 
             // `success.presentmentSelections` contains the choices the consent UI can
-            // render. In the DCAPI flow the underlying use cases are already narrowed by the
-            // OS picker, so there's a single choice that gathers every match the wallet
-            // should disclose.
-            val selection = success.presentmentSelections.single()
+            // render. They use only documents that the user selected in the OS picker.
+            val choices = success.presentmentSelections
+
+            // The index the user picked in the consent UI.
+            val userSelectedIndex = 0
+            val selection = choices[userSelectedIndex]
             val matches = selection.matches
 
             // Unlock data for the key of each matched credential, keyed by
@@ -403,6 +405,20 @@ consent UI renders), `presentmentData` (the underlying use cases), `requester`, 
 The application picks a `PresentmentSelection` from `presentmentSelections` and
 calls `success.generateResponse(...)` to produce the response. See more details in
 [README](README.md#receiving-a-request-and-sending-a-response).
+
+There can be more than one choice, for example when an OpenID4VP request has an optional
+`credential_sets` entry (`"required": false`). The consent UI shows them, so that the user can leave
+the optional credential out:
+
+| The request | The user selects in the picker | `presentmentSelections` |
+|---|---|---|
+| a PID, and optionally an mDL | the PID and the mDL | 1. PID and mDL<br>2. PID |
+| the `family_name` of a PID, and optionally its `birth_date` | the PID | 1. `family_name`<br>2. `family_name` and `birth_date` |
+
+The choices with the most selected documents come first. In the second example both choices use the
+same document. The picker may show them as two entries, but it returns only the id of the document, so
+the wallet cannot tell which one the user selected. The choice without the optional credential is
+then first.
 
 `TransferEvent.IntentToSend`: Indicates that the response intent `event.intent` is ready. Then you
 can send the response intent and finish the activity, as follows:

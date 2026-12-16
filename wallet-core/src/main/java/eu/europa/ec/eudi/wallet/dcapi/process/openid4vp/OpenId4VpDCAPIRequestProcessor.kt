@@ -158,6 +158,7 @@ class OpenId4VpDCAPIRequestProcessor(
                     origin = origin,
                     protocol = protocol,
                     logger = logger,
+                    selectedDocumentIds = selectedIds,
                 )
             }
         }
