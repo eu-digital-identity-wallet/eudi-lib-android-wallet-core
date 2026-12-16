@@ -241,7 +241,8 @@ internal fun ProviderGetCredentialRequest.resolveDcApiRequest(
 /**
  * Keeps only the solutions whose matches all have their underlying
  * `Credential.document.identifier` in [credentialIds]. Use cases without solutions are
- * pruned, so the result contains exactly the requested document(s).
+ * pruned, so the result contains exactly the requested document(s). An optional use case stays
+ * optional.
  */
 internal fun PresentmentData.filterByCredentialIds(
     credentialIds: Set<String>,
@@ -249,7 +250,7 @@ internal fun PresentmentData.filterByCredentialIds(
     val useCases = useCases.mapNotNull { useCase ->
         val solutions = useCase.solutions.filter { it.usesOnly(credentialIds) }
         if (solutions.isEmpty()) null
-        else useCase.copy(optional = false, solutions = solutions)
+        else useCase.copy(solutions = solutions)
     }
     return PresentmentData(useCases = useCases)
 }

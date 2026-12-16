@@ -51,6 +51,7 @@ import org.junit.Test
 import org.multipaz.cbor.Tstr
 import org.multipaz.claim.MdocClaim
 import org.multipaz.credential.SecureAreaBoundCredential
+import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
@@ -141,6 +142,56 @@ class OpenId4VpDCAPIRequestProcessorSelectionTest {
             success.presentmentSelections.single().matches.map { it.credential.document.identifier },
         )
     }
+
+    @Test
+    fun `the choice with both selected documents is first when one of them is optional`(): Unit = runBlocking {
+        val processed = process(
+            """{
+                "credentials": [${query("pid", PID)}, ${query("mdl", MDL)}],
+                "credential_sets": [{"options": [["pid"]]}, {"options": [["mdl"]], "required": false}]
+            }""",
+            selected = listOf("pid-2", "mdl-2"),
+        )
+
+        assertEquals(listOf(listOf("pid", "mdl"), listOf("pid")), processed.choices())
+    }
+
+    @Test
+    fun `the choice without the optional credential is first when one document answers both`(): Unit = runBlocking {
+        val processed = process(
+            """{
+                "credentials": [${query("name", PID, element = "family_name")}, ${query("birth", PID)}],
+                "credential_sets": [{"options": [["name"]]}, {"options": [["birth"]], "required": false}]
+            }""",
+            selected = listOf("pid-2"),
+        )
+
+        assertEquals(listOf(listOf("name"), listOf("name", "birth")), processed.choices())
+    }
+
+    @Test
+    fun `there is no empty choice when every credential_set is optional`(): Unit = runBlocking {
+        val processed = process(
+            """{
+                "credentials": [${query("pid", PID)}, ${query("mdl", MDL)}],
+                "credential_sets": [
+                    {"options": [["pid"]], "required": false},
+                    {"options": [["mdl"]], "required": false}
+                ]
+            }""",
+            selected = listOf("pid-2"),
+        )
+
+        assertEquals(listOf(listOf("pid")), processed.choices())
+    }
+
+    /** The credential query ids of each choice. */
+    private fun RequestProcessor.ProcessedRequest.choices(): List<List<String>> =
+        assertIs<RequestProcessor.ProcessedRequest.Success>(this).presentmentSelections.map { selection ->
+            selection.matches.map {
+                assertIs<PresentmentCredentialMatchSourceOpenID4VP>(it.source).credentialQuery.id
+            }
+        }
 
     private suspend fun process(dcql: String, selected: List<String>): RequestProcessor.ProcessedRequest =
         OpenId4VpDCAPIRequestProcessor(
