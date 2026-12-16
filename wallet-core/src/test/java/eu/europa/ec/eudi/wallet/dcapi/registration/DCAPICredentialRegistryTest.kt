@@ -128,6 +128,61 @@ class DCAPICredentialRegistryTest {
         assertEquals(0, register(sdJwtVcDocument())["sdjwt"]["credentialProfiles"].size())
     }
 
+    @Test
+    fun `the elements of an array are registered by index and for a null in the claim path`(): Unit = runBlocking {
+        val entry = register(
+            sdJwtVcDocument(
+                """
+                {
+                  "nationalities": ["GR", "SE"],
+                  "addresses": [{"city": "Athens"}, {"city": "Berlin", "country": "DE"}],
+                  "degrees": []
+                }
+                """
+            )
+        )["sdjwt"]
+
+        assertEquals(
+            mapOf(
+                "nationalities" to listOf("nationalities", "[GR, SE]", "[GR, SE]"),
+                "nationalities.0" to listOf("nationalities", "GR", "GR"),
+                "nationalities.1" to listOf("nationalities", "SE", "SE"),
+                "nationalities.null" to listOf("nationalities", "[GR, SE]", ""),
+                "addresses" to listOf("addresses", ADDRESSES, ADDRESSES),
+                "addresses.0" to listOf("addresses", "{city=Athens}", "{city=Athens}"),
+                "addresses.0.city" to listOf("city", "Athens", "Athens"),
+                "addresses.1" to listOf("addresses", "{city=Berlin, country=DE}", "{city=Berlin, country=DE}"),
+                "addresses.1.city" to listOf("city", "Berlin", "Berlin"),
+                "addresses.1.country" to listOf("country", "DE", "DE"),
+                "addresses.null" to listOf("addresses", ADDRESSES, ""),
+                "addresses.null.city" to listOf("city", "[Athens, Berlin]", ""),
+                "addresses.null.country" to listOf("country", "[DE]", ""),
+                "degrees" to listOf("degrees", "[]", "[]"),
+            ),
+            entry["claims"].entries.associate { (key, value) -> key.AsString() to value.strings() },
+        )
+        assertEquals(
+            setOf("nationalities.null", "addresses.null", "addresses.null.city", "addresses.null.country"),
+            entry["wildcardPaths"].strings().toSet(),
+        )
+    }
+
+    /** OpenID4VP Section 7.1.1: a string after a `null` is an error when an element is not an object. */
+    @Test
+    fun `an array with an element that is not an object has no keys after the null`(): Unit = runBlocking {
+        val entry = register(sdJwtVcDocument("""{"addresses": [{"city": "Athens"}, "Berlin"]}"""))["sdjwt"]
+
+        assertEquals(listOf("addresses.null"), entry["wildcardPaths"].strings())
+    }
+
+    @Test
+    fun `an object key named null is not a wildcard path`(): Unit = runBlocking {
+        val entry = register(sdJwtVcDocument("""{"address": {"null": "Athens"}}"""))["sdjwt"]
+
+        assertEquals(listOf("null", "Athens", "Athens"), entry["claims"]["address.null"].strings())
+        assertEquals(emptyList(), entry["wildcardPaths"].strings())
+    }
+
     private suspend fun register(document: IssuedDocument): CBORObject {
         val registry = DCAPICredentialRegistry(
             context = context,
@@ -141,6 +196,17 @@ class DCAPICredentialRegistryTest {
 
     private fun sdJwtVcDocument(vararg credentials: SecureAreaBoundCredential): IssuedDocument =
         document(SdJwtVcFormat(VCT), mockk<SdJwtVcData> { every { claims } returns emptyList() }, credentials)
+
+    private suspend fun sdJwtVcDocument(claims: String): IssuedDocument {
+        val sdJwt = SdJwt.create(
+            issuerKey = AsymmetricKey.ephemeral(Algorithm.ESP256),
+            kbKey = null,
+            claims = claims,
+            nonSdClaims = """{"iss":"https://issuer.example","vct":"$VCT"}""",
+        )
+        val format = SdJwtVcFormat(VCT)
+        return document(format, SdJwtVcData(format, issuerMetadata = null, sdJwt.compactSerialization), emptyArray())
+    }
 
     private fun mdocDocument(vararg credentials: SecureAreaBoundCredential): IssuedDocument =
         document(MsoMdocFormat(DOC_TYPE), mockk<MsoMdocData> { every { claims } returns emptyList() }, credentials)
@@ -221,5 +287,6 @@ class DCAPICredentialRegistryTest {
     private companion object {
         const val VCT = "urn:eudi:pid:1"
         const val DOC_TYPE = "eu.europa.ec.eudi.pid.1"
+        const val ADDRESSES = "[{city=Athens}, {city=Berlin, country=DE}]"
     }
 }
