@@ -28,12 +28,14 @@ import org.multipaz.request.RequestedClaim
  * Verifies that [selection] still satisfies the verifier's [dcql] request after the
  * user's consent-UI changes (e.g. deselecting a credential or individual claims).
  *
- * Two checks are applied:
+ * Three checks are applied:
  *
  *  - **Credential coverage.** When `credential_sets` is absent, every entry in
  *    `credentials` is required (OpenID4VP §6.4.2). When `credential_sets` is present,
  *    each required set must have at least one `options` combination whose every
  *    credential id appears in the selection. Optional sets may be skipped entirely.
+ *  - **Credentials per query.** A query has at most one credential unless its `multiple` is
+ *    `true` (OpenID4VP §8.1), and never the same credential twice.
  *  - **Claim completeness.** For each match, the disclosed claims must satisfy the
  *    source query — every claim in `claims` when no `claim_sets` are defined, or at
  *    least one full `claim_set` when alternatives exist (OpenID4VP §6.4.1).
@@ -83,7 +85,24 @@ internal fun validateSelection(
         }
     }
 
-    // ── 2. Per-match claim completeness ───────────────────────────────────────
+    // ── 2. Credentials per query ──────────────────────────────────────────────
+    for (query in dcql.credentials.value) {
+        val matches = matchesByQueryId[query.id].orEmpty()
+        if (matches.size <= 1) continue
+        if (!query.multipleOrDefault) {
+            errors.add(
+                "Selection has ${matches.size} matches for credential query '${query.id.value}', " +
+                    "which does not allow multiple",
+            )
+        } else if (matches.distinctBy { it.credential.identifier }.size < matches.size) {
+            errors.add(
+                "Selection has the same credential more than once for credential query " +
+                    "'${query.id.value}'",
+            )
+        }
+    }
+
+    // ── 3. Per-match claim completeness ───────────────────────────────────────
     for ((queryId, matches) in matchesByQueryId) {
         for (match in matches) {
             val source = match.source as? PresentmentCredentialMatchSourceOpenID4VP ?: continue
