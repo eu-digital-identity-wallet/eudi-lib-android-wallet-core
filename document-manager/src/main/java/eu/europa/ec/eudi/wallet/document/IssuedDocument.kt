@@ -63,6 +63,7 @@ import kotlin.time.toKotlinInstant
  * @property baseDocument The underlying document implementation
  * @property credentialPolicy The policy that determines how credentials are managed after use
  * @property issuerMetadata The document metadata provided by the issuer
+ * @property reissuable Whether the issuance stored what a re-issuance needs, including a refresh token
  * @property data The document data in its format-specific representation
  */
 class IssuedDocument(
@@ -107,6 +108,26 @@ class IssuedDocument(
      */
     val credentialPolicy: CreateDocumentSettings.CredentialPolicy
         get() = baseDocument.applicationMetadata.credentialPolicy
+
+    /**
+     * Whether the issuance stored what a re-issuance needs, including a refresh token: `false` when
+     * the issuer sent no refresh token or the issuance metadata could not be stored, so that
+     * re-issuing the document with its refresh token cannot succeed. `true` does not guarantee that
+     * the refresh token is still accepted. `null` for a document whose issuance did not record it,
+     * such as one stored before this was recorded.
+     */
+    val reissuable: Boolean?
+        get() = runCatching { baseDocument.applicationMetadata.reissuable }.getOrNull()
+
+    /**
+     * Records [reissuable] and persists it. Called by the issuance flow; not meant to be called by
+     * applications.
+     */
+    suspend fun setReissuable(reissuable: Boolean) {
+        baseDocument.edit {
+            metadata = baseDocument.applicationMetadata.apply { setReissuable(reissuable) }
+        }
+    }
 
     companion object {
         const val NO_CREDENTIALS = "Credential not found"

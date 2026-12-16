@@ -27,6 +27,7 @@ import org.multipaz.cbor.CborBuilder
 import org.multipaz.cbor.CborMap
 import org.multipaz.cbor.DataItem
 import org.multipaz.cbor.MapBuilder
+import org.multipaz.cbor.Simple
 import org.multipaz.cbor.Tstr
 import org.multipaz.cbor.toDataItem
 import org.multipaz.cbor.toDataItemDateTimeString
@@ -93,6 +94,12 @@ internal interface ApplicationMetadata : AbstractDocumentMetadata {
     val deferredRelatedData: ByteArray?
 
     /**
+     * Whether the document can be re-issued without the user: its issuance left what a re-issuance
+     * needs, including a refresh token. `null` if it was not recorded.
+     */
+    val reissuable: Boolean?
+
+    /**
      * Updates the metadata with issuer-provided data and marks the issuance timestamp.
      * Clears any deferred issuance data.
      *
@@ -120,6 +127,13 @@ internal interface ApplicationMetadata : AbstractDocumentMetadata {
      */
     fun setKeyAttestation(keyAttestation: String)
 
+    /**
+     * Records whether the document can be re-issued without the user.
+     *
+     * Note: The caller is responsible for persisting changes via [Document.edit].
+     */
+    fun setReissuable(reissuable: Boolean)
+
     companion object {
         /**
          * The factory for [ApplicationMetadata].
@@ -143,7 +157,7 @@ internal interface ApplicationMetadata : AbstractDocumentMetadata {
  * This class manages application-specific document metadata by storing it in a serializable
  * [Data] object. It is a pure data object with no persistence awareness.
  *
- * Mutation methods ([issue], [issueDeferred], [setKeyAttestation]) update the in-memory state only.
+ * Mutation methods ([issue], [issueDeferred], [setKeyAttestation], [setReissuable]) update the in-memory state only.
  * The caller is responsible for persisting changes via [Document.edit], which automatically
  * calls [serialize] to write the updated metadata to storage.
  */
@@ -167,6 +181,7 @@ internal class ApplicationMetadataImpl private constructor(
     override val issuerProvidedData: ByteArray? get() = data.issuerProvidedData?.toByteArray()
     override val issuedAt: Instant? get() = data.issuedAt
     override val deferredRelatedData: ByteArray? get() = data.deferredRelatedData?.toByteArray()
+    override val reissuable: Boolean? get() = data.reissuable
 
     /**
      * Internal data class for storing metadata fields in a serializable format.
@@ -182,6 +197,7 @@ internal class ApplicationMetadataImpl private constructor(
         val issuerProvidedData: ByteString? = null,
         val issuedAt: Instant? = null,
         val deferredRelatedData: ByteString? = null,
+        val reissuable: Boolean? = null,
     ) {
 
         /**
@@ -206,6 +222,7 @@ internal class ApplicationMetadataImpl private constructor(
                 "deferredRelatedData",
                 deferredRelatedData
             ) { Bstr(it.toByteArray()) }
+            builder.putIfNotNull("reissuable", reissuable) { if (it) Simple.TRUE else Simple.FALSE }
 
             val dataItem = builder.end().build()
             return ByteString(Cbor.encode(dataItem))
@@ -234,6 +251,7 @@ internal class ApplicationMetadataImpl private constructor(
                     issuerProvidedData = dataItem.getValue("issuerProvidedData") { ByteString(it.asBstr) },
                     issuedAt = dataItem.getValue("issuedAt") { it.asDateTimeString },
                     deferredRelatedData = dataItem.getValue("deferredRelatedData") { ByteString(it.asBstr) },
+                    reissuable = dataItem.getValue("reissuable") { it.asBoolean },
                 )
             }
         }
@@ -267,6 +285,10 @@ internal class ApplicationMetadataImpl private constructor(
         data = data.copy(
             keyAttestation = keyAttestation
         )
+    }
+
+    override fun setReissuable(reissuable: Boolean) {
+        data = data.copy(reissuable = reissuable)
     }
 
     companion object {
