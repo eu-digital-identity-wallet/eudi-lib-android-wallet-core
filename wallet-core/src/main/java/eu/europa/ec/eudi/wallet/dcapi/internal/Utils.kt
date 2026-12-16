@@ -142,7 +142,6 @@ internal fun getAppOrigin(appSigningInfo: ByteArray): String {
  * and signature match [privilegedAllowlist]. Otherwise, the request is from a native app and
  * the origin is derived from the signing certificate as `android:apk-key-hash:<sha256>`.
  */
-@OptIn(ExperimentalDigitalCredentialApi::class)
 internal fun ProviderGetCredentialRequest.resolveOrigin(privilegedAllowlist: String): String =
     callingAppInfo.getOrigin(privilegedAllowlist)
         ?: getAppOrigin(callingAppInfo.signingInfoCompat.signingCertificateHistory[0].toByteArray())
@@ -164,7 +163,6 @@ internal fun ProviderGetCredentialRequest.requestJsonOrNull(): String? =
  * registered document id. Returns every selected id, since a single selection may cover more than
  * one document, and an empty set when nothing was selected.
  */
-@OptIn(ExperimentalDigitalCredentialApi::class)
 internal fun ProviderGetCredentialRequest.selectedDocumentIds(): Set<String> {
     val set = selectedCredentialSet ?: return emptySet()
     val prefix = set.credentialSetId
@@ -180,9 +178,24 @@ internal fun ProviderGetCredentialRequest.selectedDocumentIds(): Set<String> {
  * It is encoded in [selectedCredentialSet].credentialSetId as `"<credentialSetId> <protocol>"`
  * (for example `"0 openid4vp-v1-signed"`). Returns null when nothing was selected.
  */
-@OptIn(ExperimentalDigitalCredentialApi::class)
 internal fun ProviderGetCredentialRequest.selectedProtocol(): String? =
     selectedCredentialSet?.credentialSetId?.split(" ")?.getOrNull(1)?.takeIf { it.isNotEmpty() }
+
+/**
+ * The position in `requests[]` of the entry the OS credential picker selected for this request.
+ *
+ * The matcher adds it to the first part of [selectedCredentialSet].credentialSetId, except for the
+ * first entry: `"0@1 openid4vp-v1-signed"` is the entry at position 1. Returns null when there is no
+ * position.
+ *
+ * @throws IllegalStateException when the position is not a number.
+ */
+internal fun ProviderGetCredentialRequest.selectedRequestIndex(): Int? {
+    val combination = selectedCredentialSet?.credentialSetId?.substringBefore(" ") ?: return null
+    if ('@' !in combination) return null
+    return combination.substringAfter('@').toIntOrNull()
+        ?: error("Invalid position in the selected credential set: '$combination'")
+}
 
 /**
  * The `requests[]` entry the wallet will process: its [protocol] and its [index] in the
@@ -192,12 +205,14 @@ internal data class ResolvedDcApiRequest(val protocol: String, val index: Int)
 
 /**
  * Resolves which entry of the request's `requests[]` array the wallet will process, returned as a
- * [ResolvedDcApiRequest] (the chosen protocol and its index): the entry whose protocol the OS
- * picker selected ([selectedProtocol]).
+ * [ResolvedDcApiRequest] (the chosen protocol and its index): the entry at the position the OS
+ * picker selected ([selectedRequestIndex]), or without a position the first entry with the selected
+ * protocol ([selectedProtocol]).
  *
  * @throws IllegalStateException when nothing was selected, the request has no
- *   `GetDigitalCredentialOption` or no `requests[]` array, or the selected protocol is not in
- *   [supportedProtocols] or not in `requests[]`.
+ *   `GetDigitalCredentialOption` or no `requests[]` array, the selected protocol is not in
+ *   [supportedProtocols] or not in `requests[]`, the selected position is not a number, or the entry
+ *   at that position has another protocol.
  */
 @OptIn(ExperimentalDigitalCredentialApi::class)
 internal fun ProviderGetCredentialRequest.resolveDcApiRequest(
@@ -214,8 +229,11 @@ internal fun ProviderGetCredentialRequest.resolveDcApiRequest(
     val supportedIds = supportedProtocols.map { it.identifier }
 
     check(chosen in supportedIds) { "Selected protocol '$chosen' is not supported" }
-    val index = protocols.indexOf(chosen)
-    check(index >= 0) { "Selected protocol '$chosen' is not in requests[]: $protocols" }
+    // The matcher of a registration made with multipaz 0.101.0 does not write the position.
+    val index = selectedRequestIndex() ?: protocols.indexOf(chosen)
+    check(protocols.getOrNull(index) == chosen) {
+        "Selected entry '${selectedCredentialSet?.credentialSetId}' is not in requests[]: $protocols"
+    }
     return ResolvedDcApiRequest(chosen, index)
 }
 

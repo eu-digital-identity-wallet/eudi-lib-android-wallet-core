@@ -75,7 +75,35 @@ class ResolveDcApiRequestTest {
         assertEquals(ResolvedDcApiRequest(OPENID4VP_V1_SIGNED.identifier, 1), request.resolveDcApiRequest(supported))
     }
 
-    private fun request(selected: String, offered: List<String>): ProviderGetCredentialRequest {
+    @Test
+    fun `the entry at the selected position is processed when several have the same protocol`() {
+        val request = request(
+            combination = "0@1",
+            selected = OPENID4VP_V1_SIGNED.identifier,
+            offered = listOf(OPENID4VP_V1_SIGNED.identifier, OPENID4VP_V1_SIGNED.identifier),
+        )
+
+        assertEquals(ResolvedDcApiRequest(OPENID4VP_V1_SIGNED.identifier, 1), request.resolveDcApiRequest(supported))
+    }
+
+    @Test
+    fun `a selected position without the selected protocol fails instead of taking another entry`() {
+        listOf("0@1", "0@2", "0@x").forEach { combination ->
+            val request = request(
+                combination = combination,
+                selected = OPENID4VP_V1_SIGNED.identifier,
+                offered = listOf(OPENID4VP_V1_SIGNED.identifier, OPENID4VP_V1_UNSIGNED.identifier),
+            )
+
+            assertFailsWith<IllegalStateException>(combination) { request.resolveDcApiRequest(supported) }
+        }
+    }
+
+    private fun request(
+        selected: String,
+        offered: List<String>,
+        combination: String = "0",
+    ): ProviderGetCredentialRequest {
         val json = buildJsonObject {
             putJsonArray("requests") {
                 offered.forEach { protocol ->
@@ -87,7 +115,7 @@ class ResolveDcApiRequestTest {
             }
         }.toString()
         val option = mockk<GetDigitalCredentialOption> { every { requestJson } returns json }
-        val selectedSet = mockk<SelectedCredentialSet> { every { credentialSetId } returns "0 $selected" }
+        val selectedSet = mockk<SelectedCredentialSet> { every { credentialSetId } returns "$combination $selected" }
         val request = mockk<ProviderGetCredentialRequest> { every { credentialOptions } returns listOf(option) }
         every { request.selectedCredentialSet } returns selectedSet
         return request

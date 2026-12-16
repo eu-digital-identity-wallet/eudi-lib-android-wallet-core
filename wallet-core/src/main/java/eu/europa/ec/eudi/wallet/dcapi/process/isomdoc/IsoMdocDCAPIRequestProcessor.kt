@@ -65,7 +65,6 @@ class IsoMdocDCAPIRequestProcessor(
     private var logger: Logger? = null,
 ) : RequestProcessor {
 
-    @OptIn(ExperimentalDigitalCredentialApi::class)
     override suspend fun process(request: Request): RequestProcessor.ProcessedRequest {
         require(request is DCAPIRequest) { "Request must be an DCAPIRequest" }
         logger?.d(TAG, "Processing DCAPI request")
