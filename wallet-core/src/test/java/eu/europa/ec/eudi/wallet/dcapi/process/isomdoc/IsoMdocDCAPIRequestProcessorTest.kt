@@ -50,6 +50,7 @@ import org.multipaz.mdoc.request.buildDeviceRequest
 import org.multipaz.mdoc.util.MdocUtil
 import org.robolectric.RobolectricTestRunner
 import kotlin.io.encoding.Base64
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -77,20 +78,39 @@ class IsoMdocDCAPIRequestProcessorTest {
                 zkSystemRepository = null,
             )
 
-            val processed = processor.process(dcApiRequestSignedForAnotherOrigin())
+            val processed = processor.process(dcApiRequest(signedFor = "https://other.example"))
 
             val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
             val error = assertIs<DCAPIException>(failure.error)
             assertIs<SignatureVerificationException>(error.cause)
         }
 
-    /** An `org-iso-mdoc` request from [ORIGIN] whose DocRequest is signed for another origin. */
-    private suspend fun dcApiRequestSignedForAnotherOrigin(): DCAPIRequest {
-        val encryptionInfo = "encryption-info"
-        val otherSessionTranscript = Cbor.decode(
-            getDCAPIIsoMdocSessionTranscript(encryptionInfo, "https://other.example")
+    @Test
+    fun `the error for a selected document that does not match does not contain its id`(): Unit = runBlocking {
+        val processor = IsoMdocDCAPIRequestProcessor(
+            documentManager = mockk { every { getDocuments(predicate = any()) } returns emptyList() },
+            readerAuthPolicy = ReaderAuthPolicy.DoNotEnforce(),
+            privilegedAllowlist = "{}",
+            zkSystemRepository = null,
         )
-        val deviceRequest = buildDeviceRequest(sessionTranscript = otherSessionTranscript) {
+
+        val processed = processor.process(dcApiRequest(signedFor = ORIGIN, selectedId = "mdl-1"))
+
+        val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
+        val error = assertIs<DCAPIException>(failure.error)
+        assertEquals("The selected document does not satisfy the request", error.message)
+    }
+
+    /**
+     * An `org-iso-mdoc` request from [ORIGIN] whose DocRequest is signed for the origin [signedFor],
+     * with the document [selectedId] selected in the credential picker.
+     */
+    private suspend fun dcApiRequest(signedFor: String, selectedId: String? = null): DCAPIRequest {
+        val encryptionInfo = "encryption-info"
+        val sessionTranscript = Cbor.decode(
+            getDCAPIIsoMdocSessionTranscript(encryptionInfo, signedFor)
+        )
+        val deviceRequest = buildDeviceRequest(sessionTranscript = sessionTranscript) {
             addDocRequest(
                 docType = "org.iso.18013.5.1.mDL",
                 nameSpaces = mapOf("org.iso.18013.5.1" to mapOf("family_name" to false)),
@@ -114,9 +134,12 @@ class IsoMdocDCAPIRequestProcessorTest {
         ).toString()
         val option = mockk<GetDigitalCredentialOption> { every { this@mockk.requestJson } returns requestJson }
         val appInfo = mockk<CallingAppInfo> { every { getOrigin(any()) } returns ORIGIN }
+        val setId = "0 ${DCAPIProtocol.ISO_MDOC.identifier}"
         val selected = mockk<SelectedCredentialSet> {
-            every { credentialSetId } returns "0 ${DCAPIProtocol.ISO_MDOC.identifier}"
-            every { credentials } returns emptyList()
+            every { credentialSetId } returns setId
+            every { credentials } returns listOfNotNull(selectedId).map { id ->
+                mockk { every { credentialId } returns "$setId $id" }
+            }
         }
         val request = mockk<ProviderGetCredentialRequest> {
             every { credentialOptions } returns listOf(option)

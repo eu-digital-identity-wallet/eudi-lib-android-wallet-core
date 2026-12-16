@@ -103,7 +103,7 @@ class IsoMdocDCAPIRequestProcessor(
         if (filteredPresentmentData.useCases.isEmpty()) {
             logger?.e(TAG, "No requested document found for credential IDs: $selectedIds")
             return RequestProcessor.ProcessedRequest.Failure(
-                DCAPIException("No requested document found for credential IDs: $selectedIds"),
+                DCAPIException("The selected document does not satisfy the request"),
             )
         }
 
