@@ -455,6 +455,7 @@ interface EudiWallet : DocumentManager, PresentationManager, DocumentStatusResol
                                 delegate = manager,
                                 dcapiRegistration = dcapiRegistration,
                                 supportedProtocols = dcapiCfg.supportedProtocols.toList(),
+                                registeredData = dcapiCfg.registeredData,
                                 logger = loggerToUse
                             )
                         } else manager
