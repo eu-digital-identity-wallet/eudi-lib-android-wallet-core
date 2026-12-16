@@ -2771,11 +2771,15 @@ The use cases come from the request as follows:
 `allowMultiple` is `true` when a Credential Query of the use case has `multiple` set to `true`
 (DCQL), or when the `DocRequest`'s `uniqueDocSetRequired` is `false` (ISO/IEC 18013-5).
 
-For each use case the user accepts, the application picks one solution, or several when
-`allowMultiple` is `true`, and collects their matches into a `PresentmentSelection`. The
-`match.claims` map already reflects the wallet's spec-compliant resolution of the verifier's
-request (DCQL `claim_sets` first-match per §6.4.1, hard-fail on missing claims) — the UI can
-display it as-is or further narrow it down if the user opts out of specific claims.
+For each use case the user accepts, the application picks one solution, or several with the same
+`optionIndex` when `allowMultiple` is `true`, and collects their matches into a
+`PresentmentSelection`. For a DCQL request, it adds each match once, and only one match for a
+Credential Query whose `multiple` is `false` (`credentialQuery.multiple` of the match's
+`PresentmentCredentialMatchSourceOpenID4VP`); otherwise `generateResponse` returns a failure. The
+entries of `presentmentSelections` already follow this rule. The `match.claims` map already
+reflects the wallet's spec-compliant resolution of the verifier's request (DCQL `claim_sets`
+first-match per §6.4.1, hard-fail on missing claims) — the UI can display it as-is or further
+narrow it down if the user opts out of specific claims.
 
 For an SD-JWT VC, the claims in the claim value of one Disclosure that are not selectively
 disclosable themselves, for example the sub-claims of an `address` claim with a flat structure
@@ -2799,6 +2803,50 @@ on the credential format:
 
 The corresponding value (`Claim`) holds the actual disclosable data from the credential, so the
 UI can render previews next to each claim entry (e.g. "first name: Alice").
+
+##### Letting the user choose the credentials
+
+For a DCQL request, each entry of `presentmentSelections` is one choice, and the user picks one of
+them. The `multiple` of a Credential Query decides how its matching credentials appear:
+
+| `multiple`           | Choices                                        | The user                         |
+|----------------------|------------------------------------------------|----------------------------------|
+| `false` or omitted   | One choice per matching credential             | picks one of the choices         |
+| `true`               | One choice with all the matching credentials   | can leave some of them out       |
+
+For example, the wallet has two PIDs and two diplomas, and the request has a Credential Query for a
+PID and one for diplomas with `"multiple": true`. There are two choices:
+
+```
+choice 1: PID 1, diploma 1, diploma 2
+choice 2: PID 2, diploma 1, diploma 2
+```
+
+Each match carries the `multiple` of its Credential Query, so the consent UI can let the user leave
+out only the matches that allow it:
+
+```kotlin
+val PresentmentCredentialMatch.allowsMultiple: Boolean
+    get() = (source as? PresentmentCredentialMatchSourceOpenID4VP)?.credentialQuery?.multiple == true
+
+// the choice the user picked
+val choice = success.presentmentSelections[userSelectedIndex]
+
+// without the credentials the user left out
+val selection = PresentmentSelection(
+    matches = choice.matches.filter { match ->
+        !match.allowsMultiple || match.credential.identifier in userSelectedCredentialIds
+    }
+)
+```
+
+`generateResponse` returns a failure when the selection no longer satisfies the request, for example
+when it has no match for a required Credential Query.
+
+For an ISO/IEC 18013-5 proximity request, `presentmentSelections` has one entry with every matching
+credential, and the user can leave any of them out. Over the Digital Credentials API, the OS picker
+has already narrowed the choices (see [Limitations](DIGITAL_CREDENTIAL_API.md#limitations) for
+`multiple`).
 
 ##### Building the selection and generating the response
 

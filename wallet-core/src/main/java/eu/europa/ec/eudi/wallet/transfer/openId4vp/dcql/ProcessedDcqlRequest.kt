@@ -85,8 +85,9 @@ class ProcessedDcqlRequest(
     /**
      * The choices the user can pick from. For a query with `multiple = false` (the
      * default), each candidate credential becomes its own choice; for `multiple = true`,
-     * all candidates of the query are grouped into one choice. Falls back to the default
-     * behaviour when no per-query flags were supplied.
+     * all candidates of the query are grouped into one choice. The flag of a match's query is
+     * `credentialQuery.multiple` of its [PresentmentCredentialMatchSourceOpenID4VP]. Falls back
+     * to the default behaviour when no per-query flags were supplied.
      */
     override val presentmentSelections: List<PresentmentSelection> by lazy {
         if (multipleByQueryId.isEmpty()) {
@@ -131,9 +132,10 @@ class ProcessedDcqlRequest(
     ): ResponseResult {
         // Confirm the user's consent-UI changes did not break the original DCQL
         // request — e.g. a deselected credential leaves a required query uncovered,
-        // or a deselected claim breaks the source query's `claims` / `claim_sets`
-        // satisfaction. The caller should treat this failure as a denial and either
-        // re-prompt the user or return access_denied to the verifier.
+        // a deselected claim breaks the source query's `claims` / `claim_sets`
+        // satisfaction, or a query without `multiple` has a second credential. The caller
+        // should treat this failure as a denial and either re-prompt the user or return
+        // access_denied to the verifier.
         validateSelection(selection, resolvedRequestObject.query)?.let { error ->
             return ResponseResult.Failure(
                 IllegalStateException("Selection does not satisfy verifier request: $error"),

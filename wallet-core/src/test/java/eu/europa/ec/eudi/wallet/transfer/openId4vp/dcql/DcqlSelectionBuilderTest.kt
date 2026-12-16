@@ -32,8 +32,8 @@ import kotlin.test.assertTrue
 /**
  * Tests for [buildMultipleAwareSelections]. Covers how the per-query `multiple` flag
  * shapes the list of options, the default when the flag is missing, mixed flags across
- * queries, how optional and multi-option use cases are handled, and options whose solutions
- * are not every combination of their matches.
+ * queries, how optional and multi-option use cases are handled, options whose solutions
+ * are not every combination of their matches, and a query named in several `credential_sets`.
  */
 class DcqlSelectionBuilderTest {
 
@@ -346,6 +346,111 @@ class DcqlSelectionBuilderTest {
         )
 
         assertEquals(listOf(listOf(pid, loyalty), listOf(pid, diploma)), selections.map { it.matches })
+    }
+
+    /** One credential answers a query once, even when two required sets name the query. */
+    @Test
+    fun `query named in two sets with one credential is answered once`() {
+        val pid = matchWithQueryId(QueryId("pid"))
+        val data = PresentmentData(
+            useCases = List(2) { singleQueryUseCase(optional = false, matches = listOf(pid)) },
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(QueryId("pid") to false),
+        )
+
+        assertEquals(listOf(listOf(pid)), selections.map { it.matches })
+    }
+
+    /** With `multiple = false`, no choice gives a query named in two sets two credentials. */
+    @Test
+    fun `multiple=false query named in two sets yields one choice per credential`() {
+        val pidA = matchWithQueryId(QueryId("pid"))
+        val pidB = matchWithQueryId(QueryId("pid"))
+        val data = PresentmentData(
+            useCases = List(2) { singleQueryUseCase(optional = false, matches = listOf(pidA, pidB)) },
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(QueryId("pid") to false),
+        )
+
+        assertEquals(listOf(listOf(pidA), listOf(pidB)), selections.map { it.matches })
+    }
+
+    /** The optional set is answered with the credential picked for the required set. */
+    @Test
+    fun `required and optional set naming the same query share its credential`() {
+        val pidA = matchWithQueryId(QueryId("pid"))
+        val pidB = matchWithQueryId(QueryId("pid"))
+        val mdl = matchWithQueryId(QueryId("mdl"))
+        val data = PresentmentData(
+            useCases = listOf(
+                singleQueryUseCase(optional = false, matches = listOf(pidA, pidB)),
+                PresentmentUseCase(
+                    optional = true,
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(pidA, mdl)),
+                        PresentmentUseCaseSolution(matches = listOf(pidB, mdl)),
+                    ),
+                ),
+            ),
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("mdl") to false),
+        )
+
+        assertEquals(
+            listOf(listOf(pidA), listOf(pidA, mdl), listOf(pidB), listOf(pidB, mdl)),
+            selections.map { it.matches },
+        )
+    }
+
+    /** With `multiple = true`, each credential appears once when two sets name the query. */
+    @Test
+    fun `multiple=true query named in two sets is grouped once`() {
+        val diplomaA = matchWithQueryId(QueryId("diploma"))
+        val diplomaB = matchWithQueryId(QueryId("diploma"))
+        val data = PresentmentData(
+            useCases = List(2) { singleQueryUseCase(optional = false, matches = listOf(diplomaA, diplomaB)) },
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(QueryId("diploma") to true),
+        )
+
+        assertEquals(listOf(listOf(diplomaA, diplomaB)), selections.map { it.matches })
+    }
+
+    /** Two sets with the same options give the same credentials in either order only once. */
+    @Test
+    fun `choices with the same matches in another order are not repeated`() {
+        val pid = matchWithQueryId(QueryId("pid"))
+        val mdl = matchWithQueryId(QueryId("mdl"))
+        val data = PresentmentData(
+            useCases = List(2) {
+                PresentmentUseCase(
+                    optional = false,
+                    solutions = listOf(
+                        PresentmentUseCaseSolution(matches = listOf(pid), optionIndex = 0),
+                        PresentmentUseCaseSolution(matches = listOf(mdl), optionIndex = 1),
+                    ),
+                )
+            },
+        )
+
+        val selections = buildMultipleAwareSelections(
+            data = data,
+            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("mdl") to false),
+        )
+
+        assertEquals(listOf(listOf(pid), listOf(pid, mdl), listOf(mdl)), selections.map { it.matches })
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
