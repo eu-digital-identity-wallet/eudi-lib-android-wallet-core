@@ -2498,12 +2498,12 @@ wallet.addTransferEventListener { event ->
             // `presentmentSelections` contains one entry per disclosable variant. The
             // application renders them to the user (typically as separate pages in a
             // pager) and forwards the confirmed one to `generateResponse`.
-            val variants: List<CredentialSelection> = success.presentmentSelections
+            val variants: List<PresentmentSelection> = success.presentmentSelections
 
             // The index the user picked in the consent UI (e.g. the active page of
             // a pager).
             val userSelectedIndex = 0
-            val selection: CredentialSelection = variants[userSelectedIndex]
+            val selection: PresentmentSelection = variants[userSelectedIndex]
             val matches = selection.matches
 
             // Unlock data for the key of each matched credential, keyed by
@@ -2734,30 +2734,45 @@ application consumes to render its consent UI and build the response:
 
 | Field                                                              | Purpose                                                                                                                                                                                                            |
 |--------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `presentmentData: CredentialQueryResult`                       | The tree of candidate credentials and the claims the verifier asked for. The application traverses this tree to render the consent UI and to build the user's choice.                                              |
-| `presentmentSelections: List<CredentialSelection>`      | Ready-to-use selection variants the consent UI can render directly. Each entry is one disclosable combination — the UI typically lets the user choose which variant to share, and the confirmed one is then passed to `generateResponse`. Use this instead of walking `presentmentData` unless you need fine-grained control. |
+| `presentmentData: PresentmentData`                                 | The use cases of the request, with the candidate credentials and the claims the verifier asked for. The application traverses them to render the consent UI and to build the user's choice.                        |
+| `presentmentSelections: List<PresentmentSelection>`                | Ready-to-use selection variants the consent UI can render directly. Each entry is one disclosable combination — the UI typically lets the user choose which variant to share, and the confirmed one is then passed to `generateResponse`. Use this instead of walking `presentmentData` unless you need fine-grained control. |
 | `requester: Requester`                                             | The verifier's transport-level identity — certificate chain when reader-auth is present, plus `appId` / `origin` if available.                                                                                     |
 | `trustMetadata: TrustMetadata?`                                    | Non-`null` only when the verifier's cert chain validated against the configured `ReaderTrustStore`. Carries `displayName` for trusted-verifier UI; `null` means the UI should render an "unknown verifier" branch. |
 
-##### The CredentialQueryResult tree
+##### The PresentmentData use cases
 
-`CredentialQueryResult` is a list of `CredentialPresentmentSet`s. Each set is a group of
-alternative ways the verifier's request can be satisfied:
+`PresentmentData` is a list of `PresentmentUseCase`s. Each use case is one part of the
+verifier's request, together with the ways the wallet can satisfy it:
 
 ```
-CredentialQueryResult
-└─ List<CredentialPresentmentSet>                         ← one per credential set in the request
-   ├─ optional: Boolean                                   ← required vs optional set
-   └─ List<CredentialPresentmentSetOption>                ← alternative options inside the set
-      └─ List<CredentialPresentmentSetOptionMember>       ← credentials required by the option
-         └─ List<CredentialPresentmentSetOptionMemberMatch>   ← candidate credentials in the wallet
-            ├─ credential: Credential                     ← the wallet's credential
-            ├─ claims: Map<RequestedClaim, Claim>         ← claims this match would disclose
-            └─ source: CredentialMatchSource              ← the originating request (DCQL / ISO 18013)
+PresentmentData
+└─ useCases: List<PresentmentUseCase>                 ← one per Credential Set Query, Credential Query or DocRequest
+   ├─ optional: Boolean                               ← required vs optional use case
+   ├─ allowMultiple: Boolean                          ← whether more than one solution may be shared
+   └─ solutions: List<PresentmentUseCaseSolution>     ← the ways the wallet can satisfy the use case
+      ├─ optionIndex: Int                             ← the `credential_sets` option it satisfies
+      └─ matches: List<PresentmentCredentialMatch>    ← one candidate credential per query of the option
+         ├─ credential: Credential                    ← the wallet's credential
+         ├─ claims: Map<RequestedClaim, Claim>        ← claims this match would disclose
+         └─ source: PresentmentCredentialMatchSource  ← the originating request (DCQL / ISO 18013)
 ```
 
-For each set the user accepts, the application picks exactly one option, then one match per
-member of that option, and collects them into a `CredentialSelection`. The
+The use cases come from the request as follows:
+
+- DCQL without `credential_sets`: one required use case per Credential Query, with one solution
+  per matching credential.
+- DCQL with `credential_sets`: one use case per Credential Set Query the wallet can satisfy,
+  optional when its `required` is `false`. Each option whose Credential Queries all have matches
+  adds one solution per combination of matching credentials, one per Credential Query in the
+  option's order, with `optionIndex` set to the option's position in `options`.
+- ISO/IEC 18013-5: one required use case per `DocRequest` with matches, with one solution per
+  matching credential.
+
+`allowMultiple` is `true` when a Credential Query of the use case has `multiple` set to `true`
+(DCQL), or when the `DocRequest`'s `uniqueDocSetRequired` is `false` (ISO/IEC 18013-5).
+
+For each use case the user accepts, the application picks one solution, or several when
+`allowMultiple` is `true`, and collects their matches into a `PresentmentSelection`. The
 `match.claims` map already reflects the wallet's spec-compliant resolution of the verifier's
 request (DCQL `claim_sets` first-match per §6.4.1, hard-fail on missing claims) — the UI can
 display it as-is or further narrow it down if the user opts out of specific claims.
@@ -2788,7 +2803,7 @@ UI can render previews next to each claim entry (e.g. "first name: Alice").
 ##### Building the selection and generating the response
 
 After the user has confirmed which match(es) to use, the application builds a
-`CredentialSelection`, attaches any per-credential `KeyUnlockData` keyed by
+`PresentmentSelection`, attaches any per-credential `KeyUnlockData` keyed by
 `match.credential.identifier`, and calls `generateResponse`:
 
 ```kotlin
@@ -2804,12 +2819,12 @@ val transferEventListener = TransferEvent.Listener { event ->
             // `presentmentSelections` contains one entry per disclosable variant. The
             // application renders them to the user (e.g. as separate pages in a
             // pager) and forwards the confirmed one to `generateResponse`.
-            val variants: List<CredentialSelection> = success.presentmentSelections
+            val variants: List<PresentmentSelection> = success.presentmentSelections
 
             // The index the user picked in the consent UI (e.g. the active page of
             // a pager).
             val userSelectedIndex = 0
-            val selection: CredentialSelection = variants[userSelectedIndex]
+            val selection: PresentmentSelection = variants[userSelectedIndex]
             val matches = selection.matches
 
             // If any picked credential requires unlock data (e.g. PIN-locked keys),
@@ -2840,7 +2855,7 @@ val transferEventListener = TransferEvent.Listener { event ->
 }
 ```
 
-Note: Empty matches in `presentmentData.credentialSets` mean the request cannot be satisfied
+Note: An empty `presentmentData.useCases` means the request cannot be satisfied
 with the credentials currently in the wallet — render an appropriate error state and do 
 not call `generateResponse`.
 
