@@ -97,6 +97,7 @@ internal class DCAPICredentialRegistry private constructor(
         private const val NAMESPACES = "namespaces"
         private const val VCT = "vct"
         private const val CLAIMS = "claims"
+        private const val WILDCARD_PATHS = "wildcardPaths"
         private const val CREDENTIAL_PROFILES = "credentialProfiles"
         private const val ISSUER_ALGS = "issuerAlgs"
         private const val DEVICE_ALGS = "deviceAlgs"
@@ -233,20 +234,21 @@ internal class DCAPICredentialRegistry private constructor(
          * dot-joined path keys (e.g. `age_equal_or_over`, `age_equal_or_over.18`), because a
          * requested claim path is looked up by its full dot-joined path, so a nested claim must be
          * registered under its full path. Each entry is a 3-element
-         * `[displayName, value, matchValue]` array.
+         * `[displayName, value, matchValue]` array. `wildcardPaths` lists the keys in which `null` is
+         * the `null` of a claims path pointer and not the name of an object key.
          */
         private suspend fun IssuedDocument.toSdJwtEntry(format: SdJwtVcFormat, context: Context): CBORObject =
             CBORObject.NewMap().apply {
                 Add(DOCUMENT_ID, id)
                 Add(VCT, format.vct)
                 Add(CREDENTIAL_PROFILES, sdJwtCredentialProfiles())
-                Add(
-                    CLAIMS,
-                    buildSdJwtClaimsCbor(
-                        (data as SdJwtVcData).claims,
-                        context.getLocale().language
-                    )
-                )
+                val claims = CBORObject.NewMap()
+                val wildcardPaths = CBORObject.NewArray()
+                (data as SdJwtVcData).claims.forEach {
+                    claims.addSdJwtClaim(it, parentKey = null, parentName = null, context.getLocale().language, wildcardPaths)
+                }
+                Add(CLAIMS, claims)
+                Add(WILDCARD_PATHS, wildcardPaths)
             }
 
         /**
@@ -298,43 +300,68 @@ internal class DCAPICredentialRegistry private constructor(
             }
 
         /**
-         * Recursively flattens an SD-JWT claim tree into the CBOR `claims` map, keyed by dot-joined
-         * claim path. Object-key nodes only — array-element and wildcard nodes are skipped for now
-         * (nested arrays are a deferred edge case). Visible for testing.
+         * Adds [claim] and (recursively) its children to [this] map under their dot-joined keys. An
+         * array element has its index in the key (`nationalities.0`) and the display name of the
+         * array. A non-empty array also has the keys of [addSdJwtWildcardClaims].
          */
-        internal fun buildSdJwtClaimsCbor(
-            claims: List<SdJwtVcClaim>,
-            localeLanguage: String,
-        ): CBORObject = CBORObject.NewMap().apply {
-            claims.forEach { addSdJwtClaim(it, prefix = null, localeLanguage = localeLanguage) }
-        }
-
-        /** Adds [claim] and (recursively) its children to [this] map under their dot-joined keys. */
         private fun CBORObject.addSdJwtClaim(
             claim: SdJwtVcClaim,
-            prefix: String?,
+            parentKey: String?,
+            parentName: String?,
             localeLanguage: String,
+            wildcardPaths: CBORObject,
         ) {
-            val name = claim.claimName ?: return // skip array-element / wildcard nodes (no object-key name)
-            val key = if (prefix == null) name else "$prefix.$name"
-            val displayName = claim.issuerMetadata?.display?.find {
-                it.locale?.language == localeLanguage
-            }?.name ?: name
-            val displayedValue = claim.value?.toString() ?: claim.rawValue
+            val element = claim.claimName ?: claim.arrayIndex?.toString() ?: return
+            val key = if (parentKey == null) element else "$parentKey.$element"
+            val displayName = claim.displayName(localeLanguage) ?: parentName ?: element
             val matchValue = when (val v = claim.value) {
                 is JsonPrimitive -> v.content
                 else -> v?.toString() ?: claim.rawValue
             }.truncatedForMatch()
-            Add(
-                key,
-                CBORObject.NewArray().apply {
-                    Add(displayName)
-                    Add(displayedValue)
-                    Add(matchValue)
-                }
-            )
-            claim.children.forEach { addSdJwtClaim(it, prefix = key, localeLanguage = localeLanguage) }
+            Add(key, claimEntry(displayName, claim.displayedValue(), matchValue))
+            claim.children.forEach { addSdJwtClaim(it, key, displayName, localeLanguage, wildcardPaths) }
+
+            val elements = claim.children.filter { it.arrayIndex != null }
+            if (elements.isNotEmpty()) {
+                addSdJwtWildcardClaims("$key.null", displayName, elements, localeLanguage, wildcardPaths)
+            }
         }
+
+        /**
+         * Adds [selected], the claims that a claims path pointer with a `null` selects, to [this] map
+         * under [key] (`addresses.null`), and (recursively) their object keys
+         * (`addresses.null.city`). The object keys are added only when every selected claim is an
+         * object (OpenID4VP Section 7.1.1). The value for matching is empty: a request with `values`
+         * for such a path does not match. A second `null`, or an index after the `null`, is not added.
+         */
+        private fun CBORObject.addSdJwtWildcardClaims(
+            key: String,
+            displayName: String,
+            selected: List<SdJwtVcClaim>,
+            localeLanguage: String,
+            wildcardPaths: CBORObject,
+        ) {
+            Add(key, claimEntry(displayName, selected.map { it.displayedValue() }.toString(), matchValue = ""))
+            wildcardPaths.Add(key)
+            if (selected.all { it.value is Map<*, *> }) {
+                selected.flatMap { it.children }.groupBy { it.claimName }.forEach { (name, claims) ->
+                    val claimDisplayName = claims.first().displayName(localeLanguage) ?: displayName
+                    addSdJwtWildcardClaims("$key.$name", claimDisplayName, claims, localeLanguage, wildcardPaths)
+                }
+            }
+        }
+
+        private fun claimEntry(displayName: String, displayedValue: String, matchValue: String): CBORObject =
+            CBORObject.NewArray().apply {
+                Add(displayName)
+                Add(displayedValue)
+                Add(matchValue)
+            }
+
+        private fun SdJwtVcClaim.displayName(localeLanguage: String): String? =
+            issuerMetadata?.display?.find { it.locale?.language == localeLanguage }?.name ?: claimName
+
+        private fun SdJwtVcClaim.displayedValue(): String = value?.toString() ?: rawValue
 
         /**
          * String form of a CBOR-encoded mdoc element value, used to match the element against a
