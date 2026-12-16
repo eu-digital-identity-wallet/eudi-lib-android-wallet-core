@@ -47,8 +47,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Tests for [validateSelection]. Covers credential-coverage and claim-completeness
- * checks against the original DCQL request after consent-UI changes.
+ * Tests for [validateSelection]. Covers the credential-coverage, credentials-per-query and
+ * claim-completeness checks against the original DCQL request after consent-UI changes.
  */
 class DcqlSelectionValidatorTest {
 
@@ -319,11 +319,67 @@ class DcqlSelectionValidatorTest {
         )
     }
 
+    /** Two credentials for a query without `multiple` → error. */
+    @Test
+    fun `two credentials for a query without multiple are rejected`() {
+        val pidId = QueryId("pid")
+        val selection = PresentmentSelection(
+            matches = listOf(
+                matchFor(pidId, requiredClaims = emptyList(), credentialId = "credential-1"),
+                matchFor(pidId, requiredClaims = emptyList(), credentialId = "credential-2"),
+            ),
+        )
+
+        val error = validateSelection(selection, dcql(sdJwtVcQuery(pidId, multiple = null)))
+
+        assertNotNull(error)
+        assertTrue("'pid'" in error, "Expected the error to name the query; got: $error")
+    }
+
+    /** Two credentials for a query with `multiple = true` → valid. */
+    @Test
+    fun `two credentials for a query with multiple are valid`() {
+        val pidId = QueryId("pid")
+        val selection = PresentmentSelection(
+            matches = listOf(
+                matchFor(pidId, requiredClaims = emptyList(), credentialId = "credential-1"),
+                matchFor(pidId, requiredClaims = emptyList(), credentialId = "credential-2"),
+            ),
+        )
+
+        assertNull(validateSelection(selection, dcql(sdJwtVcQuery(pidId, multiple = true))))
+    }
+
+    /** The same credential twice for one query → error, whatever `multiple` is. */
+    @Test
+    fun `same credential twice for a query is rejected`() {
+        val pidId = QueryId("pid")
+        val selection = PresentmentSelection(
+            matches = List(2) {
+                matchFor(pidId, requiredClaims = emptyList(), credentialId = "credential-1")
+            },
+        )
+
+        for (multiple in listOf(null, true)) {
+            val error = validateSelection(selection, dcql(sdJwtVcQuery(pidId, multiple)))
+            assertNotNull(error, "multiple = $multiple")
+            assertTrue("'pid'" in error, "Expected the error to name the query; got: $error")
+        }
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     /** Build a single-query DCQL with no credential_sets — implicit all-required. */
     private fun dcql(query: CredentialQuery): DCQL =
         DCQL(credentials = Credentials(listOf(query)), credentialSets = null)
+
+    /** Build an SD-JWT VC query that requests no claims. */
+    private fun sdJwtVcQuery(id: QueryId, multiple: Boolean?): CredentialQuery =
+        CredentialQuery.sdJwtVc(
+            id = id,
+            sdJwtVcMeta = DCQLMetaSdJwtVcExtensions(vctValues = listOf("urn:eudi:pid:1")),
+            multiple = multiple,
+        )
 
     private fun dcql(
         credentials: List<CredentialQuery>,
@@ -349,13 +405,15 @@ class DcqlSelectionValidatorTest {
      * Build a match whose source reports [queryId]. [requiredClaims] populates the
      * source query's `claims` (what the verifier asked for); [disclosedClaims]
      * populates the match's `claims` map (what the consent UI will share — usually
-     * the same as required, but tests for deselection pass a smaller list).
+     * the same as required, but tests for deselection pass a smaller list). [credentialId]
+     * identifies the matched credential.
      */
     private fun matchFor(
         queryId: QueryId,
         requiredClaims: List<RequestedClaim>,
         disclosedClaims: List<RequestedClaim> = requiredClaims,
         queryClaimSets: List<DcqlClaimSet> = emptyList(),
+        credentialId: String = "credential",
     ): PresentmentCredentialMatch {
         val credentialQuery = mockk<DcqlCredentialQuery>(relaxed = true) {
             every { id } returns queryId.value
@@ -367,6 +425,7 @@ class DcqlSelectionValidatorTest {
         return mockk {
             every { source } returns PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
             every { claims } returns claimsMap
+            every { credential } returns mockk { every { identifier } returns credentialId }
         }
     }
 

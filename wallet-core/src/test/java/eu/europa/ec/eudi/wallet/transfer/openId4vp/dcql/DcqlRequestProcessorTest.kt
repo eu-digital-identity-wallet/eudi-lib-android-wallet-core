@@ -24,6 +24,9 @@ import eu.europa.ec.eudi.openid4vp.dcql.ClaimPathElement
 import eu.europa.ec.eudi.openid4vp.dcql.ClaimSet
 import eu.europa.ec.eudi.openid4vp.dcql.ClaimsQuery
 import eu.europa.ec.eudi.openid4vp.dcql.CredentialQuery
+import eu.europa.ec.eudi.openid4vp.dcql.CredentialQueryIds
+import eu.europa.ec.eudi.openid4vp.dcql.CredentialSetQuery
+import eu.europa.ec.eudi.openid4vp.dcql.CredentialSets
 import eu.europa.ec.eudi.openid4vp.dcql.Credentials
 import eu.europa.ec.eudi.openid4vp.dcql.DCQL
 import eu.europa.ec.eudi.openid4vp.dcql.DCQLMetaMsoMdocExtensions
@@ -1226,5 +1229,48 @@ class DcqlRequestProcessorTest {
 
         val success = assertIs<ProcessedDcqlRequest>(processed)
         success.assertSingleMatch()
+    }
+
+    /**
+     * When two required `credential_sets` name the same query, each choice has one of the
+     * matching credentials, once.
+     */
+    @Test
+    fun `query named in two credential_sets gives one choice per credential`(): Unit = runBlocking {
+        val vct = "urn:eudi:pid:1"
+        val pidId = QueryId("pid")
+        val dcql = DCQL(
+            credentials = Credentials(
+                listOf(
+                    CredentialQuery.sdJwtVc(
+                        id = pidId,
+                        sdJwtVcMeta = DCQLMetaSdJwtVcExtensions(vctValues = listOf(vct)),
+                        requireCryptographicHolderBinding = false,
+                        claims = listOf(
+                            ClaimsQuery.sdJwtVc(path = ClaimPath(listOf(ClaimPathElement.Claim("family_name")))),
+                        ),
+                    ),
+                ),
+            ),
+            credentialSets = CredentialSets(
+                List(2) { CredentialSetQuery(options = listOf(CredentialQueryIds(listOf(pidId)))) },
+            ),
+        )
+        val processor = buildSdJwtProcessorWithDocuments(
+            vct = vct,
+            perCredentialClaims = List(2) {
+                listOf(jsonClaim(vct = vct, claimName = "family_name", value = JsonPrimitive("Doe")))
+            },
+        )
+
+        val success = assertIs<ProcessedDcqlRequest>(processor.process(buildOpenId4VpRequest(dcql)))
+
+        val candidates = success.presentmentData.useCases.first().solutions
+            .map { it.matches.single().credential }
+        assertEquals(2, candidates.distinct().size)
+        assertEquals(
+            candidates.map { listOf(it) },
+            success.presentmentSelections.map { selection -> selection.matches.map { it.credential } },
+        )
     }
 }

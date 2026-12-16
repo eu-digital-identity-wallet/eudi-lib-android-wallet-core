@@ -36,7 +36,9 @@ import org.multipaz.presentment.PresentmentUseCaseSolution
  * union of such solutions. Each query is matched back through the match source; missing
  * sources are treated as `multiple = false`.
  * Optional use cases add an extra "skip" pick so the user can leave them out. The final
- * list combines the picks across use cases.
+ * list combines the picks across use cases. When several `credential_sets` name the same
+ * query, a choice holds each match of the query once, and a single match when the query has
+ * `multiple = false`.
  *
  * @param data the input presentment data.
  * @param multipleByQueryId the `multiple` flag per query (missing keys default to `false`).
@@ -83,11 +85,20 @@ internal fun buildMultipleAwareSelections(
         useCase.solutions.groupBy { it.optionIndex }.values.forEach { addAll(picksForOption(it)) }
     }
 
-    // Combine the per-use-case picks into the final list of choices.
-    val perUseCase = data.useCases.map { picksForUseCase(it) }
-    return cartesianProduct(perUseCase).map { perUseCasePicks ->
-        PresentmentSelection(matches = perUseCasePicks.flatten())
+    // Whether each query with `multiple = false` has at most one match.
+    fun respectsMultiple(matches: List<PresentmentCredentialMatch>): Boolean {
+        val singleQueryIds = matches.filterNot { allowsMultiple(it) }.mapNotNull { queryIdOf(it) }
+        return singleQueryIds.size == singleQueryIds.distinct().size
     }
+
+    // Combine the per-use-case picks into the final list of choices. Use cases that name the
+    // same query share its matches, so `distinct` keeps each of them once.
+    val perUseCase = data.useCases.map { picksForUseCase(it) }
+    return cartesianProduct(perUseCase)
+        .map { perUseCasePicks -> perUseCasePicks.flatten().distinct() }
+        .filter { respectsMultiple(it) }
+        .distinctBy { it.toSet() }
+        .map { PresentmentSelection(matches = it) }
 }
 
 /**
