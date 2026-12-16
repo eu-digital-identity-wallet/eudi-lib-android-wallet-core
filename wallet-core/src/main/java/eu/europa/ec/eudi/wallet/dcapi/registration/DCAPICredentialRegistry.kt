@@ -38,8 +38,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.io.bytestring.decodeToString
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import org.multipaz.cbor.Cbor
+import org.multipaz.cose.Cose
+import org.multipaz.cose.toCoseLabel
+import org.multipaz.mdoc.credential.KeyBoundMdocCredential
+import org.multipaz.openid.OpenID4VPVpFormatsSupported
+import org.multipaz.sdjwt.SdJwt
+import org.multipaz.sdjwt.credential.KeyBoundSdJwtVcCredential
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -71,8 +79,8 @@ internal class DCAPICredentialRegistry private constructor(
 
     companion object {
         private const val TAG = "DCAPICredentialRegistry"
-        // Digital Credentials API matcher from the multipaz project (v0.101.0), bundled
-        // unmodified — byte-identical to the one multipaz ships in `multipaz-dcapi-android`.
+        // Digital Credentials API matcher from the multipaz project (v0.103.0), bundled
+        // unmodified — byte-identical to the one multipaz ships in `multipaz-dcapi-credman`.
         // Keep it in step with the `multipaz` version in libs.versions.toml: this binary parses
         // the credential database written by [toCredentialBytes] and has to understand the same
         // wire identifiers (e.g. the SD-JWT VC format string) as the verifiers of its era.
@@ -89,6 +97,10 @@ internal class DCAPICredentialRegistry private constructor(
         private const val NAMESPACES = "namespaces"
         private const val VCT = "vct"
         private const val CLAIMS = "claims"
+        private const val CREDENTIAL_PROFILES = "credentialProfiles"
+        private const val ISSUER_ALGS = "issuerAlgs"
+        private const val DEVICE_ALGS = "deviceAlgs"
+        private const val KB_ALGS = "kbAlgs"
 
         /**
          * Creates a new [DCAPICredentialRegistry] for the given documents.
@@ -121,7 +133,11 @@ internal class DCAPICredentialRegistry private constructor(
          * the fallback for a document that carries none and is intentionally left empty, so any such
          * document is hidden rather than offered over every protocol. Each data element or claim is a
          * 3-element array `[displayName, value, matchValue]`, where `matchValue` is the value used to
-         * match the document against a request. A document that cannot be serialized is left out.
+         * match the document against a request. Each `mdoc` and `sdjwt` entry also has
+         * `credentialProfiles`, the algorithms of each credential that
+         * [IssuedDocument.getCredentials] returns, which are matched against the
+         * `vp_formats_supported` of the verifier. When it is empty, the matcher does not show the
+         * document for any request. A document that cannot be serialized is left out.
          */
         private suspend fun List<IssuedDocument>.toCredentialBytes(
             context: Context,
@@ -178,11 +194,12 @@ internal class DCAPICredentialRegistry private constructor(
         private fun List<DCAPIProtocol>.toProtocolsCbor(): CBORObject =
             CBORObject.NewArray().apply { forEach { Add(it.identifier) } }
 
-        /** Builds the `mdoc` entry: docType + claims grouped by namespace. */
-        private fun IssuedDocument.toMdocEntry(format: MsoMdocFormat, context: Context): CBORObject =
+        /** Builds the `mdoc` entry: docType + credential profiles + claims grouped by namespace. */
+        private suspend fun IssuedDocument.toMdocEntry(format: MsoMdocFormat, context: Context): CBORObject =
             CBORObject.NewMap().apply {
                 Add(DOCUMENT_ID, id)
                 Add(DOC_TYPE, format.docType)
+                Add(CREDENTIAL_PROFILES, mdocCredentialProfiles())
                 Add(NAMESPACES, CBORObject.NewMap().apply {
                     (data as MsoMdocData).claims.groupBy { it.nameSpace }
                         .forEach { (nameSpace, elements) ->
@@ -212,15 +229,17 @@ internal class DCAPICredentialRegistry private constructor(
             }
 
         /**
-         * Builds the `sdjwt` entry: vct + claims. Claims are flattened to dot-joined path keys
-         * (e.g. `age_equal_or_over`, `age_equal_or_over.18`), because a requested claim path is
-         * looked up by its full dot-joined path, so a nested claim must be registered under its
-         * full path. Each entry is a 3-element `[displayName, value, matchValue]` array.
+         * Builds the `sdjwt` entry: vct + credential profiles + claims. Claims are flattened to
+         * dot-joined path keys (e.g. `age_equal_or_over`, `age_equal_or_over.18`), because a
+         * requested claim path is looked up by its full dot-joined path, so a nested claim must be
+         * registered under its full path. Each entry is a 3-element
+         * `[displayName, value, matchValue]` array.
          */
-        private fun IssuedDocument.toSdJwtEntry(format: SdJwtVcFormat, context: Context): CBORObject =
+        private suspend fun IssuedDocument.toSdJwtEntry(format: SdJwtVcFormat, context: Context): CBORObject =
             CBORObject.NewMap().apply {
                 Add(DOCUMENT_ID, id)
                 Add(VCT, format.vct)
+                Add(CREDENTIAL_PROFILES, sdJwtCredentialProfiles())
                 Add(
                     CLAIMS,
                     buildSdJwtClaimsCbor(
@@ -228,6 +247,54 @@ internal class DCAPICredentialRegistry private constructor(
                         context.getLocale().language
                     )
                 )
+            }
+
+        /**
+         * The COSE algorithms of each credential: those that `issuerauth_alg_values` and
+         * `deviceauth_alg_values` can name for it (OpenID4VP Appendix B.2.2).
+         */
+        private suspend fun IssuedDocument.mdocCredentialProfiles(): CBORObject =
+            CBORObject.NewArray().apply {
+                getCredentials().filterIsInstance<KeyBoundMdocCredential>().forEach { credential ->
+                    val issuerAlg = credential.issuerAuth.protectedHeaders.getValue(Cose.COSE_LABEL_ALG.toCoseLabel)
+                    val key = credential.secureArea.getKeyInfo(credential.alias)
+                    val issuerAlgs = OpenID4VPVpFormatsSupported.compatibleMdocIssuerAlgorithms(
+                        wireAlgId = issuerAlg.asNumber.toInt(),
+                        publicKey = credential.issuerCertChain.certificates.first().publicKey,
+                    )
+                    val deviceAlgs = OpenID4VPVpFormatsSupported.compatibleMdocDeviceAlgorithms(
+                        keyAlgorithm = key.algorithm,
+                        publicKey = key.publicKey,
+                    )
+                    Add(CBORObject.NewMap().apply {
+                        Add(ISSUER_ALGS, CBORObject.NewArray().apply { issuerAlgs.forEach { Add(it) } })
+                        Add(DEVICE_ALGS, CBORObject.NewArray().apply { deviceAlgs.forEach { Add(it) } })
+                    })
+                }
+            }
+
+        /**
+         * The JOSE algorithms of each credential: those that `sd-jwt_alg_values` and
+         * `kb-jwt_alg_values` can name for it (OpenID4VP Appendix B.3.4).
+         */
+        private suspend fun IssuedDocument.sdJwtCredentialProfiles(): CBORObject =
+            CBORObject.NewArray().apply {
+                getCredentials().filterIsInstance<KeyBoundSdJwtVcCredential>().forEach { credential ->
+                    val sdJwt = SdJwt.fromCompactSerialization(credential.issuerProvidedData.decodeToString())
+                    val key = credential.secureArea.getKeyInfo(credential.alias)
+                    val issuerAlgs = OpenID4VPVpFormatsSupported.compatibleSdJwtIssuerAlgorithms(
+                        wireAlg = sdJwt.jwtHeader.getValue("alg").jsonPrimitive.content,
+                        publicKey = sdJwt.x5c?.certificates?.first()?.publicKey,
+                    )
+                    val kbAlgs = OpenID4VPVpFormatsSupported.compatibleSdJwtKbAlgorithms(
+                        keyAlgorithm = key.algorithm,
+                        publicKey = key.publicKey,
+                    )
+                    Add(CBORObject.NewMap().apply {
+                        Add(ISSUER_ALGS, CBORObject.NewArray().apply { issuerAlgs.forEach { Add(it) } })
+                        Add(KB_ALGS, CBORObject.NewArray().apply { kbAlgs.forEach { Add(it) } })
+                    })
+                }
             }
 
         /**
