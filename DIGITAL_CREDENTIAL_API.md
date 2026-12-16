@@ -244,9 +244,9 @@ eudiWallet.addTransferEventListener { event ->
             val success = event.processedRequest.getOrThrow()
                 as RequestProcessor.ProcessedRequest.Success
 
-            // `success.presentmentSelections` contains the options the consent UI can
-            // render. In the DCAPI flow the underlying tree is already narrowed by the
-            // OS picker, so there's a single option that gathers every match the wallet
+            // `success.presentmentSelections` contains the choices the consent UI can
+            // render. In the DCAPI flow the underlying use cases are already narrowed by the
+            // OS picker, so there's a single choice that gathers every match the wallet
             // should disclose.
             val selection = success.presentmentSelections.single()
             val matches = selection.matches
@@ -299,9 +299,9 @@ of the transfer process:
 
 `TransferEvent.RequestReceived`: Indicates that a request has been received and processed.
 The processed request can be accessed through `event.processedRequest`. On success, the
-`RequestProcessor.ProcessedRequest.Success` carries `presentmentSelections` (the options the
-consent UI renders), `presentmentData` (the underlying tree), `requester`, and `trustMetadata`.
-The application picks a `CredentialSelection` from `presentmentSelections` and
+`RequestProcessor.ProcessedRequest.Success` carries `presentmentSelections` (the choices the
+consent UI renders), `presentmentData` (the underlying use cases), `requester`, and `trustMetadata`.
+The application picks a `PresentmentSelection` from `presentmentSelections` and
 calls `success.generateResponse(...)` to produce the response. See more details in
 [README](README.md#receiving-a-request-and-sending-a-response).
 

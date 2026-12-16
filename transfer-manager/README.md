@@ -311,10 +311,10 @@ The event carries the processed request and the original raw request bytes.
 A successful `ProcessedDeviceRequest` exposes five pieces of state that drive consent and
 response generation:
 
-- **`presentmentData: CredentialQueryResult`** — a tree of candidate credentials that
-  satisfy the verifier's request. The wallet UI typically lets the user pick and confirm
-  what to share.
-- **`presentmentSelections: List<CredentialSelection>`** — ready-to-use
+- **`presentmentData: PresentmentData`** — the candidate credentials that satisfy the
+  verifier's request, as one use case per `DocRequest`. The wallet UI typically lets the
+  user pick and confirm what to share.
+- **`presentmentSelections: List<PresentmentSelection>`** — ready-to-use
   selection variants the consent UI can render directly. Each entry is one disclosable
   combination. Currently, for ISO 18013-5 the list has a single entry that contains
   every match the wallet holds for the request; the consent UI typically lets the user
@@ -330,8 +330,8 @@ response generation:
 The response is produced via
 `ProcessedDeviceRequest.generateResponse(selection, keyUnlockData)`:
 
-- `selection: CredentialSelection` — the user's confirmed picks. Each entry is
-  a `CredentialPresentmentSetOptionMemberMatch` whose `claims` map carries the (filtered)
+- `selection: PresentmentSelection` — the user's confirmed picks. Each entry is
+  a `PresentmentCredentialMatch` whose `claims` map carries the (filtered)
   data elements to disclose.
 - `keyUnlockData: Map<String, KeyUnlockData>` — per-credential unlock data, keyed by
   `match.credential.identifier`. Pass an empty map when no key unlock is required.
@@ -354,8 +354,8 @@ val requesterCertChains = processedRequest.requester.requesterIdentities
     .map { it.certChain }                                          // empty if no reader auth
 
 // Get every match the wallet has for the request. For ISO 18013-5 the list contains
-// a single option that already gathers them all.
-val matches: List<CredentialPresentmentSetOptionMemberMatch> =
+// a single choice that already gathers them all.
+val matches: List<PresentmentCredentialMatch> =
     processedRequest.presentmentSelections.single().matches
 ```
 
@@ -366,14 +366,14 @@ val matches: List<CredentialPresentmentSetOptionMemberMatch> =
 #### Building the disclosure selection
 
 The simplest path is to use `processedRequest.presentmentSelections.single()` directly —
-it already gathers every match the wallet has for the request. Walk the tree yourself
-only when you need fine-grained per-match decisions before building the selection.
+it already gathers every match the wallet has for the request. Walk `presentmentData`
+yourself only when you need fine-grained per-match decisions before building the selection.
 
 For full disclosure (the user agrees to share everything that matched), just wrap the
 chosen match in a selection:
 
 ```kotlin
-val fullDisclosure = CredentialSelection(matches = listOf(matches.first()))
+val fullDisclosure = PresentmentSelection(matches = listOf(matches.first()))
 ```
 
 For **selective disclosure** (the user picks a subset of the matched claims), narrow the
@@ -386,7 +386,7 @@ val narrowedMatch = matches.first().copy(
         req is MdocRequestedClaim && req.dataElementName in userPickedElements
     }
 )
-val selectiveDisclosure = CredentialSelection(matches = listOf(narrowedMatch))
+val selectiveDisclosure = PresentmentSelection(matches = listOf(narrowedMatch))
 ```
 
 The response generator will only sign over the claims that survive this filter.
@@ -406,7 +406,7 @@ val keyUnlockData: Map<String, KeyUnlockData> = mapOf(
         passphrase = "1234"
     )
 )
-val selection = CredentialSelection(matches = listOf(match))
+val selection = PresentmentSelection(matches = listOf(match))
 
 val response = processedRequest.generateResponse(selection, keyUnlockData)
     .getOrThrow() as DeviceResponse
@@ -454,7 +454,7 @@ transferManager.addTransferEventListener { event ->
 
                 // After the user confirms (here: a single match, locked key, software unlock).
                 val match = matches.first()
-                val selection = CredentialSelection(matches = listOf(match))
+                val selection = PresentmentSelection(matches = listOf(match))
                 val credential = match.credential as SecureAreaBoundCredential
                 val keyUnlockData = mapOf(
                     credential.identifier to SoftwareKeyUnlockData(
