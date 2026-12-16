@@ -125,6 +125,7 @@ class DefaultDCAPIRegistrationTest {
                 onDataRead()
                 MsoMdocData(MsoMdocFormat(DOC_TYPE), issuerMetadata = null, nameSpacedData = nameSpacedData)
             }
+            coEvery { getCredentials() } returns emptyList()
         }
     }
 
