@@ -209,6 +209,25 @@ class ApplicationMetadataTest {
     }
 
     @Test
+    fun `reissuable is null until recorded and survives serialization`() {
+        val metadata = ApplicationMetadataImpl.create(
+            documentManagerId = testDocumentManagerId,
+            format = testFormat,
+            credentialPolicy = CreateDocumentSettings.CredentialPolicy.RotatingBatch(),
+        )
+        assertNull(metadata.reissuable)
+
+        listOf(false, true).forEach { reissuable ->
+            metadata.setReissuable(reissuable)
+            val restored = ApplicationMetadata.create(
+                documentId = testDocumentId,
+                serializedData = metadata.serialize(),
+            )
+            assertEquals(reissuable, restored.reissuable)
+        }
+    }
+
+    @Test
     fun `serialization and deserialization preserves all metadata`() {
         val metadata = ApplicationMetadataImpl.create(
             documentManagerId = testDocumentManagerId,
