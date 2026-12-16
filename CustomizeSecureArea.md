@@ -224,7 +224,7 @@ fun showRequestedDocuments() {
  *   approved in the consent UI.
  */
 suspend fun discloseDocuments(
-    selection: CredentialSelection,
+    selection: PresentmentSelection,
 ) {
     // For each match in the chosen selection, build the appropriate MyKeyUnlockData
     // and key it by `match.credential.identifier` — the response builder routes
