@@ -46,13 +46,15 @@ import org.multipaz.securearea.KeyUnlockData
  * @param origin the resolved verifier origin, used to bind the response to this request.
  * @param protocol the resolved protocol identifier, echoed back in the response.
  * @param logger optional logger.
+ * @param selectedDocumentIds the ids of the documents the user selected in the credential picker.
  */
-class ProcessedOpenId4VpDCAPIRequest(
+class ProcessedOpenId4VpDCAPIRequest internal constructor(
     private val inner: ProcessedDcqlRequest,
     private val openId4Vp: OpenId4Vp.OverDcAPI,
     private val origin: String,
     private val protocol: String,
-    private val logger: Logger? = null,
+    private val logger: Logger?,
+    private val selectedDocumentIds: Set<String>,
 ) : RequestProcessor.ProcessedRequest.Success(
     presentmentData = inner.presentmentData,
     requester = inner.requester,
@@ -60,8 +62,28 @@ class ProcessedOpenId4VpDCAPIRequest(
     wrpRegistration = inner.wrpRegistration,
 ) {
 
-    override val presentmentSelections: List<PresentmentSelection>
-        get() = inner.presentmentSelections
+    constructor(
+        inner: ProcessedDcqlRequest,
+        openId4Vp: OpenId4Vp.OverDcAPI,
+        origin: String,
+        protocol: String,
+        logger: Logger? = null,
+    ) : this(inner, openId4Vp, origin, protocol, logger, selectedDocumentIds = emptySet())
+
+    /**
+     * The choices the user can pick from, each with at least one credential. The choices with the
+     * most documents that the user selected in the credential picker come first.
+     */
+    override val presentmentSelections: List<PresentmentSelection> by lazy {
+        inner.presentmentSelections
+            .filter { it.matches.isNotEmpty() }
+            .sortedByDescending { selection ->
+                selection.matches
+                    .map { it.credential.document.identifier }
+                    .distinct()
+                    .count { it in selectedDocumentIds }
+            }
+    }
 
     override suspend fun generateResponse(
         selection: PresentmentSelection,
