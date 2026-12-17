@@ -1128,7 +1128,8 @@ class EudiWalletConfig {
      * - [ZkResponsePolicy.Strict]: Fails response generation when ZK proof generation
      *   fails, so no document is disclosed (default).
      * - [ZkResponsePolicy.FallbackToFullDisclosure]: Falls back to sending the full
-     *   document when ZK proof generation fails.
+     *   document when ZK proof generation fails. Not applied when the DocRequest sets
+     *   `zkRequired`.
      *
      * The default is [ZkResponsePolicy.Strict].
      *

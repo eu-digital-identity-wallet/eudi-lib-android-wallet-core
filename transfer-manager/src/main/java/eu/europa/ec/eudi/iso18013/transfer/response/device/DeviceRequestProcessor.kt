@@ -25,6 +25,7 @@ import eu.europa.ec.eudi.iso18013.transfer.response.Request
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestedDocument
 import eu.europa.ec.eudi.iso18013.transfer.zkp.ZkResponsePolicy
+import eu.europa.ec.eudi.iso18013.transfer.zkp.matchZkSystem
 import eu.europa.ec.eudi.wallet.document.DocumentManager
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import kotlinx.coroutines.CancellationException
@@ -66,6 +67,8 @@ import org.multipaz.mdoc.request.DeviceRequest as MultipazDeviceRequest
  * confirmed by the user, in line with ISO 18013-5 partial-response semantics.
  * For an mDL, a requested `age_over_NN` element is matched with the age attestation that
  * ISO/IEC 18013-5 §7.2.5 selects, which can have another `NN`.
+ * When a DocRequest sets `zkRequired`, a credential is offered only when a ZK system in
+ * [zkSystemRepository] matches its claims.
  *
  * @property documentManager the document manager to retrieve the requested documents
  * @property readerAuthPolicy the policy for enforcing reader authentication during response generation.
@@ -111,7 +114,7 @@ class DeviceRequestProcessor(
             } else null
 
             val useCases = parsedRequest.docRequests.mapNotNull { docRequest ->
-                docRequest.toPresentmentUseCase(documentManager)
+                docRequest.toPresentmentUseCase(documentManager, zkSystemRepository)
             }
 
             // Validate the relying party registration certificate carried in the request, when a
@@ -246,15 +249,20 @@ internal fun DocRequest.toRequestedDocument(): RequestedDocument =
  * it has **at least one** of the verifier's requested data elements. Missing elements are
  * simply omitted from [PresentmentCredentialMatch.claims]; the disclosure
  * phase only signs over what the wallet can actually disclose (ISO 18013-5 partial-response
- * semantics). Returns `null` if no candidate credential has any matching element.
+ * semantics). Returns `null` if no candidate credential has any matching element or, when the
+ * request sets `zkRequired`, no candidate credential has a matching ZK system.
  * For an mDL, a requested `age_over_NN` element is matched with the age attestation that
  * ISO/IEC 18013-5 §7.2.5 selects, and the matched claim has the name of that attestation.
+ * When the request sets `zkRequired`, only a ZKP response satisfies it, so a candidate credential
+ * is included only when a ZK system in [zkSystemRepository] matches its claims.
  *
  * @param documentManager source of candidate wallet documents — only documents whose
  *   `format` matches `docType` are considered.
+ * @param zkSystemRepository the ZKP system repository, or null if not configured.
  */
 internal suspend fun DocRequest.toPresentmentUseCase(
     documentManager: DocumentManager,
+    zkSystemRepository: ZkSystemRepository? = null,
 ): PresentmentUseCase? {
     val docType = docType
     val requestedClaims: List<MdocRequestedClaim> = nameSpaces
@@ -293,6 +301,9 @@ internal suspend fun DocRequest.toPresentmentUseCase(
         }
         // Skip the credential only if it has none of the requested elements.
         if (matchedClaims.isEmpty()) return@mapNotNull null
+        if (docRequestInfo?.zkRequest?.zkRequired == true &&
+            matchZkSystem(zkSystemRepository, this, matchedClaims.keys) == null
+        ) return@mapNotNull null
 
         PresentmentCredentialMatch(
             credential = secureCred,

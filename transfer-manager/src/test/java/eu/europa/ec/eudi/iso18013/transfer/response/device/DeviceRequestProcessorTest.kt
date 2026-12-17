@@ -25,8 +25,10 @@ import eu.europa.ec.eudi.iso18013.transfer.response.ReaderAuthPolicy
 import eu.europa.ec.eudi.iso18013.transfer.response.Request
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.ResponseResult
+import eu.europa.ec.eudi.iso18013.transfer.zkp.ZkResponsePolicy
 import eu.europa.ec.eudi.wallet.document.DocumentManager
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -34,9 +36,18 @@ import org.mockito.MockedStatic
 import org.multipaz.cbor.Cbor
 import org.multipaz.mdoc.response.DeviceResponseParser
 import org.multipaz.mdoc.request.DeviceRequest as MultipazDeviceRequest
+import org.multipaz.mdoc.request.DeviceRequestInfo
+import org.multipaz.mdoc.request.DocRequestInfo
+import org.multipaz.mdoc.request.DocumentSet
+import org.multipaz.mdoc.request.UseCase
+import org.multipaz.mdoc.request.ZkRequest
+import org.multipaz.mdoc.zkp.ZkSystem
+import org.multipaz.mdoc.zkp.ZkSystemRepository
+import org.multipaz.mdoc.zkp.ZkSystemSpec
 import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.MdocRequestedClaim
+import org.multipaz.request.RequestedClaim
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.securearea.software.SoftwareKeyUnlockData
 import org.multipaz.securearea.software.SoftwareSecureArea
@@ -261,6 +272,173 @@ class DeviceRequestProcessorTest {
             }
             assertEquals("scope cancelled", thrown.message)
         }
+
+    @Test
+    fun `with zkRequired, a credential is not offered when no ZK system is configured`() = runBlocking {
+        val processor = DeviceRequestProcessor(
+            createDocumentManager(keyLockPassphrase = null),
+            ReaderAuthPolicy.DoNotEnforce(),
+            zkSystemRepository = null,
+        )
+
+        val processed = assertIs<ProcessedDeviceRequest>(processor.process(zkDeviceRequest(zkRequired = true)))
+
+        assertEquals(emptyList(), processed.presentmentData.useCases)
+    }
+
+    @Test
+    fun `without zkRequired, a credential is offered when no ZK system is configured`() = runBlocking {
+        val processor = DeviceRequestProcessor(
+            createDocumentManager(keyLockPassphrase = null),
+            ReaderAuthPolicy.DoNotEnforce(),
+            zkSystemRepository = null,
+        )
+
+        val processed = assertIs<ProcessedDeviceRequest>(processor.process(zkDeviceRequest(zkRequired = false)))
+
+        assertEquals(2, processed.firstMatch().claims.size)
+    }
+
+    @Test
+    fun `with zkRequired, a credential is offered only when a ZK system matches its claims`() = runBlocking {
+        val documentManager = createDocumentManager(keyLockPassphrase = null)
+        val matching = DeviceRequestProcessor(
+            documentManager,
+            ReaderAuthPolicy.DoNotEnforce(),
+            zkSystemRepository = zkSystemRepository(provableClaims = 2, proofError = IllegalStateException()),
+        )
+        val notMatching = DeviceRequestProcessor(
+            documentManager,
+            ReaderAuthPolicy.DoNotEnforce(),
+            zkSystemRepository = zkSystemRepository(provableClaims = 3, proofError = IllegalStateException()),
+        )
+
+        val offered = assertIs<ProcessedDeviceRequest>(matching.process(zkDeviceRequest(zkRequired = true)))
+        val notOffered = assertIs<ProcessedDeviceRequest>(notMatching.process(zkDeviceRequest(zkRequired = true)))
+
+        assertEquals(2, offered.firstMatch().claims.size)
+        assertEquals(emptyList(), notOffered.presentmentData.useCases)
+    }
+
+    @Test
+    fun `with zkRequired, generateResponse fails when proof generation fails, also with FallbackToFullDisclosure`() =
+        runBlocking {
+            val processor = DeviceRequestProcessor(
+                createDocumentManager(keyLockPassphrase = null),
+                ReaderAuthPolicy.DoNotEnforce(),
+                zkSystemRepository = zkSystemRepository(provableClaims = 2, proofError = IllegalStateException("proof")),
+                zkResponsePolicy = ZkResponsePolicy.FallbackToFullDisclosure,
+            )
+            val processed = assertIs<ProcessedDeviceRequest>(processor.process(zkDeviceRequest(zkRequired = true)))
+
+            val result = processed.generateResponse(
+                selection = PresentmentSelection(matches = listOf(processed.firstMatch())),
+                keyUnlockData = emptyMap(),
+            )
+
+            assertEquals("proof", assertIs<ResponseResult.Failure>(result).throwable.message)
+        }
+
+    @Test
+    fun `without zkRequired, generateResponse with FallbackToFullDisclosure returns the document when proof generation fails`() =
+        runBlocking {
+            val processor = DeviceRequestProcessor(
+                createDocumentManager(keyLockPassphrase = null),
+                ReaderAuthPolicy.DoNotEnforce(),
+                zkSystemRepository = zkSystemRepository(provableClaims = 2, proofError = IllegalStateException("proof")),
+                zkResponsePolicy = ZkResponsePolicy.FallbackToFullDisclosure,
+            )
+            val processed = assertIs<ProcessedDeviceRequest>(processor.process(zkDeviceRequest(zkRequired = false)))
+
+            val result = processed.generateResponse(
+                selection = PresentmentSelection(matches = listOf(processed.firstMatch())),
+                keyUnlockData = emptyMap(),
+            )
+
+            val response = assertIs<DeviceResponse>(assertIs<ResponseResult.Success>(result).response)
+            val document = DeviceResponseParser(
+                encodedDeviceResponse = response.deviceResponseBytes,
+                encodedSessionTranscript = response.sessionTranscriptBytes,
+            ).parse().documents.single()
+            assertEquals(
+                setOf("given_name", "birth_date"),
+                document.getIssuerEntryNames("org.iso.18013.5.1").toSet(),
+            )
+        }
+
+    @Test
+    fun `with zkRequired, generateResponse fails when no ZK system spec matches the disclosed claims`(): Unit =
+        runBlocking {
+            val processor = DeviceRequestProcessor(
+                createDocumentManager(keyLockPassphrase = null),
+                ReaderAuthPolicy.DoNotEnforce(),
+                zkSystemRepository = zkSystemRepository(provableClaims = 2, proofError = IllegalStateException("proof")),
+            )
+            val processed = assertIs<ProcessedDeviceRequest>(processor.process(zkDeviceRequest(zkRequired = true)))
+            val match = processed.firstMatch()
+            // The user discloses one of the two claims, and the ZK system proves only two.
+            val narrowedMatch = match.copy(
+                claims = match.claims.filterKeys { (it as MdocRequestedClaim).dataElementName == "given_name" },
+            )
+
+            val result = processed.generateResponse(
+                selection = PresentmentSelection(matches = listOf(narrowedMatch)),
+                keyUnlockData = emptyMap(),
+            )
+
+            val error = assertIs<IllegalStateException>(assertIs<ResponseResult.Failure>(result).throwable)
+            assertEquals(
+                "The DocRequest for org.iso.18013.5.1.mDL requires a ZK proof, but no ZK system spec " +
+                        "matches the disclosed data elements",
+                error.message,
+            )
+        }
+
+    /** A request for two elements of the sample mDL, with a ZK request for the system "test-zk". */
+    private fun zkDeviceRequest(zkRequired: Boolean): DeviceRequest {
+        val sessionTranscript = Cbor.decode(byteArrayOf(0))
+        val deviceRequestInfo = DeviceRequestInfo.fromValues(
+            useCases = listOf(
+                UseCase(
+                    mandatory = true,
+                    documentSets = listOf(DocumentSet(docRequestIds = listOf(0))),
+                    purposeHints = emptyMap(),
+                )
+            ),
+        )
+        val deviceRequest = MultipazDeviceRequest.Builder(sessionTranscript, deviceRequestInfo)
+            .addDocRequest(
+                docType = "org.iso.18013.5.1.mDL",
+                nameSpaces = mapOf("org.iso.18013.5.1" to mapOf("given_name" to false, "birth_date" to false)),
+                docRequestInfo = DocRequestInfo(
+                    zkRequest = ZkRequest(
+                        systemSpecs = listOf(ZkSystemSpec(id = "spec-1", system = "test-zk")),
+                        zkRequired = zkRequired,
+                    ),
+                ),
+            )
+            .build()
+        return DeviceRequest(
+            sessionTranscriptBytes = Cbor.encode(sessionTranscript),
+            deviceRequestBytes = Cbor.encode(deviceRequest.toDataItem()),
+        )
+    }
+
+    /**
+     * A repository with the ZK system "test-zk", which has a spec only for [provableClaims] claims
+     * and whose proof generation throws [proofError].
+     */
+    private fun zkSystemRepository(provableClaims: Int, proofError: Throwable): ZkSystemRepository {
+        val zkSystem = mockk<ZkSystem> {
+            every { name } returns "test-zk"
+            every { getMatchingSystemSpec(any(), any()) } answers {
+                ZkSystemSpec(id = "spec-1", system = "test-zk")
+                    .takeIf { secondArg<List<RequestedClaim>>().size == provableClaims }
+            }
+            every { generateProof(any(), any(), any(), any()) } throws proofError
+        }
+        return ZkSystemRepository().add(zkSystem)
+    }
 
     private fun ProcessedDeviceRequest.firstMatch(): PresentmentCredentialMatch =
         presentmentData.useCases.single()
