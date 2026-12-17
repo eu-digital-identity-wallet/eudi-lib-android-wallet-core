@@ -28,7 +28,8 @@ sealed interface ZkResponsePolicy {
     data object Strict : ZkResponsePolicy
 
     /**
-     * Fall back to full document disclosure if ZK proof generation fails.
+     * Fall back to full document disclosure if ZK proof generation fails. Not applied when the
+     * DocRequest sets `zkRequired`, because then only a ZKP response satisfies the request.
      */
     data object FallbackToFullDisclosure : ZkResponsePolicy
 }

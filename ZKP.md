@@ -101,9 +101,23 @@ For each requested document, the library generates a ZKP only when:
 - a circuit matches one of the requested `ZkSystemSpec` entries and the number of disclosed data
   elements.
 
+### When the verifier requires a proof
+
+When the `ZkRequest` of a `DocRequest` has `zkRequired` set to true, only a ZKP response satisfies
+the request. Then:
+
+- A document is offered for that `DocRequest` only when a circuit matches one of the requested
+  `ZkSystemSpec` entries and the number of the document's matching data elements. Without a
+  `ZkSystemRepository`, no document is offered for it. The other `DocRequest`s of the same request
+  are answered as usual.
+- The document is never returned as a regular `Document`. When no circuit matches the disclosed data
+  elements or when proof generation fails, response generation fails with `ResponseResult.Failure`,
+  whatever the response policy.
+
 ## Response policy
 
-When proof generation fails, the `ZkResponsePolicy` decides the result:
+When proof generation fails, the `ZkResponsePolicy` decides the result, unless the request requires
+a proof (see [When the verifier requires a proof](#when-the-verifier-requires-a-proof)):
 
 | Policy | Result |
 |---|---|

@@ -742,12 +742,9 @@ val transferManager = TransferManager.getDefault(
 )
 ```
 
-The `ZkResponsePolicy` determines behavior when ZK proof generation fails:
-
-| Policy | Behavior |
-|--------|----------|
-| `ZkResponsePolicy.Strict` | Response generation fails with `ResponseResult.Failure` (default). |
-| `ZkResponsePolicy.FallbackToFullDisclosure` | Falls back to sending the full document. |
+The `ZkResponsePolicy` decides the result when ZK proof generation fails. The policies, and the
+behaviour when the verifier requires a proof (`zkRequired`), are described in
+[ZKP.md](../ZKP.md#response-policy).
 
 Integrators using `EudiWalletConfig` can set the policy via `configureZkp(zkSystemRepository, zkResponsePolicy)`.
 
