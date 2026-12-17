@@ -69,6 +69,7 @@ import org.multipaz.util.Constants
  *   carrying a `zkRequest` on its [docRequest][PresentmentCredentialMatchSourceIso18013.docRequest].
  * @property zkResponsePolicy what to do if ZK proof generation fails after a compatible
  *   system was matched — strict failure vs. fallback to a regular full-disclosure document.
+ *   Not applied when the DocRequest sets `zkRequired`.
  * @param wrpRegistration the resolved relying party registration information; null when no
  *   registration validator is configured. Exposed through [Success.wrpRegistration].
  */
@@ -114,7 +115,10 @@ class ProcessedDeviceRequest(
      *      `match.credential.identifier`;
      *    - if the verifier requested a ZK proof and a compatible system spec is available,
      *      a ZK document is added — falling back to a regular response according to
-     *      [zkResponsePolicy] when proof generation fails.
+     *      [zkResponsePolicy] when proof generation fails;
+     *    - if the DocRequest sets `zkRequired`, only a ZKP response satisfies it: without a
+     *      compatible system spec, or when proof generation fails, the result is a
+     *      [ResponseResult.Failure], whatever the [zkResponsePolicy].
      *
      * @param selection the user-confirmed [PresentmentSelection]; each match's
      *   `claims` map is expected to already reflect the user's disclosure choice.
@@ -162,25 +166,32 @@ class ProcessedDeviceRequest(
                     .groupBy { it.namespaceName }
                     .mapValues { (_, claims) -> claims.map { it.dataElementName } }
 
+                val zkRequired = docRequest.docRequestInfo?.zkRequest?.zkRequired == true
                 val matchedZkSystem = matchZkSystem(
                     zkSystemRepository = zkSystemRepository,
                     docRequest = docRequest,
                     disclosedClaims = match.claims.keys
                 )
 
-                if (matchedZkSystem == null) {
-                    addDocumentResponse(
-                        issuedDocument = issuedDocument,
-                        elements = elements,
-                        keyUnlockData = keyUnlockData[match.credential.identifier],
-                        deviceResponseGenerator = deviceResponseGenerator
-                    )
-                } else {
-                    addZkDocumentResponse(
+                when {
+                    matchedZkSystem != null -> addZkDocumentResponse(
                         issuedDocument = issuedDocument,
                         elements = elements,
                         keyUnlockData = keyUnlockData[match.credential.identifier],
                         matchedZkSystem = matchedZkSystem,
+                        zkRequired = zkRequired,
+                        deviceResponseGenerator = deviceResponseGenerator
+                    )
+
+                    zkRequired -> throw IllegalStateException(
+                        "The DocRequest for ${docRequest.docType} requires a ZK proof, but no ZK " +
+                                "system spec matches the disclosed data elements"
+                    )
+
+                    else -> addDocumentResponse(
+                        issuedDocument = issuedDocument,
+                        elements = elements,
+                        keyUnlockData = keyUnlockData[match.credential.identifier],
                         deviceResponseGenerator = deviceResponseGenerator
                     )
                 }
@@ -219,7 +230,8 @@ class ProcessedDeviceRequest(
      * Generate a ZK proof using the credential without consuming it (proofs don't reveal the
      * device key, so they shouldn't count against credential usage limits).
      *
-     * On proof failure behaviour follows [zkResponsePolicy]:
+     * On proof failure, when [zkRequired] is true, rethrows, becoming a [ResponseResult.Failure].
+     * Otherwise behaviour follows [zkResponsePolicy]:
      *  - [ZkResponsePolicy.Strict]: rethrows, becoming a [ResponseResult.Failure];
      *  - [ZkResponsePolicy.FallbackToFullDisclosure]: falls back to [addDocumentResponse].
      */
@@ -229,6 +241,7 @@ class ProcessedDeviceRequest(
         elements: Map<String, List<String>>,
         keyUnlockData: KeyUnlockData?,
         matchedZkSystem: MatchedZkSystem,
+        zkRequired: Boolean,
         deviceResponseGenerator: DeviceResponseGenerator
     ) {
         val encodedDocument = issuedDocument.generateDocumentResponseWithoutConsuming(
@@ -247,6 +260,8 @@ class ProcessedDeviceRequest(
 
         if (zkResult.isSuccess) {
             deviceResponseGenerator.addZkDocument(zkResult.getOrThrow())
+        } else if (zkRequired) {
+            throw zkResult.exceptionOrNull()!!
         } else when (zkResponsePolicy) {
             ZkResponsePolicy.Strict -> throw zkResult.exceptionOrNull()!!
             ZkResponsePolicy.FallbackToFullDisclosure ->
