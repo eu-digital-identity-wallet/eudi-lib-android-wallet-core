@@ -130,6 +130,31 @@ class DCAPICredentialRegistryTest {
         assertEquals(0, register(sdJwtVcDocument())["sdjwt"]["credentialProfiles"].size())
     }
 
+    /** The credential of the P-384 issuer has expired; the one of the P-256 issuer is not valid yet. */
+    @Test
+    fun `credentialProfiles leaves out expired credentials and keeps those not valid yet`(): Unit = runBlocking {
+        val now = Clock.System.now()
+        val expired = now - 2.days to now - 1.days
+        val notValidYet = now + 1.days to now + 2.days
+        val mdoc = mdocDocument(
+            mdocCredential(issuerCurve = EcCurve.P384, keyAlgorithm = Algorithm.ESP256, validity = expired),
+            mdocCredential(issuerCurve = EcCurve.P256, keyAlgorithm = Algorithm.ESP256, validity = notValidYet),
+        )
+        val sdJwtVc = sdJwtVcDocument(
+            sdJwtVcCredential(issuerCurve = EcCurve.P384, keyAlgorithm = Algorithm.ESP256, validity = expired),
+            sdJwtVcCredential(issuerCurve = EcCurve.P256, keyAlgorithm = Algorithm.ESP256, validity = notValidYet),
+        )
+
+        assertEquals(
+            listOf(setOf(-7, -9)),
+            register(mdoc)["mdoc"]["credentialProfiles"].values.map { it["issuerAlgs"].ints() },
+        )
+        assertEquals(
+            listOf(listOf("ES256")),
+            register(sdJwtVc)["sdjwt"]["credentialProfiles"].values.map { it["issuerAlgs"].strings() },
+        )
+    }
+
     @Test
     fun `the elements of an array are registered by index and for a null in the claim path`(): Unit = runBlocking {
         val entry = register(
@@ -297,6 +322,7 @@ class DCAPICredentialRegistryTest {
     private suspend fun sdJwtVcCredential(
         issuerCurve: EcCurve,
         keyAlgorithm: Algorithm,
+        validity: Pair<Instant, Instant> = VALID_NOW,
     ): KeyBoundSdJwtVcCredential {
         val key = secureArea.createKey(alias = null, createKeySettings = CreateKeySettings(keyAlgorithm))
         val sdJwt = SdJwt.create(
@@ -309,12 +335,15 @@ class DCAPICredentialRegistryTest {
             every { secureArea } returns this@DCAPICredentialRegistryTest.secureArea
             every { alias } returns key.alias
             every { issuerProvidedData } returns ByteString(sdJwt.compactSerialization.encodeToByteArray())
+            every { validFrom } returns validity.first
+            every { validUntil } returns validity.second
         }
     }
 
     private suspend fun mdocCredential(
         issuerCurve: EcCurve,
         keyAlgorithm: Algorithm,
+        validity: Pair<Instant, Instant> = VALID_NOW,
     ): KeyBoundMdocCredential {
         val key = secureArea.createKey(alias = null, createKeySettings = CreateKeySettings(keyAlgorithm))
         val issuerKey = issuerKey(issuerCurve)
@@ -332,6 +361,8 @@ class DCAPICredentialRegistryTest {
             every { alias } returns key.alias
             every { issuerAuth } returns signed
             every { issuerCertChain } returns issuerKey.certChain
+            every { validFrom } returns validity.first
+            every { validUntil } returns validity.second
         }
     }
 
@@ -358,5 +389,6 @@ class DCAPICredentialRegistryTest {
         const val VCT = "urn:eudi:pid:1"
         const val DOC_TYPE = "eu.europa.ec.eudi.pid.1"
         const val ADDRESSES = "[{city=Athens}, {city=Berlin, country=DE}]"
+        val VALID_NOW = Instant.DISTANT_PAST to Instant.DISTANT_FUTURE
     }
 }
