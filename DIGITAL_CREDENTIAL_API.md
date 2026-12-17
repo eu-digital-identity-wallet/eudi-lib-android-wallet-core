@@ -182,7 +182,8 @@ val customWallet = EudiWallet(context, config) {
 #### Data registered with Credential Manager
 
 The wallet registers its documents with Android Credential Manager, which runs a matcher over this
-registration to decide which documents the credential picker offers for a request.
+registration to decide which documents the credential picker offers for a request. The library
+includes this matcher, from multipaz v0.103.0.
 `withRegisteredData(...)` selects what is registered for each document. It has two values:
 
 | `DCAPIRegisteredData` | What is registered for each document | What the picker offers | What the picker shows |
@@ -253,30 +254,34 @@ The request fails in these cases:
   document has only some of the requested elements, the wallet continues with those.
 
 With `TYPES_AND_ATTRIBUTES` the same check applies, but it rarely fails, because the picker has already
-compared the claims. It fails, for example, when the selected document has expired.
+compared the claims. It fails, for example, when the selected document expired after it was
+registered.
 
 #### Updating the registration
 
-The wallet registers its documents again each time a document is stored or deleted. An app update
-does not change the existing registration, and neither does a change of `withRegisteredData(...)` or
-`withSupportedProtocols(...)`. In these cases, register the documents once, in a coroutine:
+The library registers the documents again only when a document is stored, for example after an
+issuance or a reissuance, or deleted. After an app update, or a change of `withRegisteredData(...)`
+or `withSupportedProtocols(...)`, the registration stays the same until a document is stored or
+deleted. For example, after an update from a version that registered the claims, Credential Manager
+still has the claims with their values, also when the setting is now `TYPES_ONLY`.
+
+If the app wants to update the registration before that, it calls `registerCredentials()` from a
+coroutine:
 
 ```kotlin
-val dcapiConfig = wallet.config.dcapiConfig ?: return
-DefaultDCAPIRegistration(
-    context = context,
-    documentManager = wallet,
-    supportedProtocols = dcapiConfig.supportedProtocols.toList(),
-    registeredData = dcapiConfig.registeredData,
-).registerCredentials()
+suspend fun updateDCAPIRegistration(context: Context, wallet: EudiWallet) {
+    val dcapiConfig = wallet.config.dcapiConfig?.takeIf { it.enabled } ?: return
+    DefaultDCAPIRegistration(
+        context = context,
+        documentManager = wallet,
+        supportedProtocols = dcapiConfig.supportedProtocols.toList(),
+        registeredData = dcapiConfig.registeredData,
+    ).registerCredentials()
+}
 ```
 
-Until then the previous registration stays active. For example, a wallet that updates from a version
-that registered the claims keeps them, with their values, in Credential Manager, also when the
-setting is `TYPES_ONLY`.
-
-An app that provides its own `DCAPIRegistration` calls `registerCredentials()` of that one instead.
-Once per update is enough: each registration downloads the logos of the issuers.
+An app that sets its own `DCAPIRegistration` with `withDCAPIRegistration(...)` calls
+`registerCredentials()` of that one instead.
 
 ### Verifier Origin Handling
 
@@ -442,15 +447,32 @@ if (error is DCAPIException) {
 
 ## Limitations
 
-Some features are not yet supported over the Digital Credential API. These are tied to the
-version of the credential matcher currently bundled with the library (multipaz v0.101.0), and are
-expected to be supported as the matcher is updated:
+- **Not supported:** `openid4vp-v1-multisigned` requests, and DCQL `trusted_authorities`. The picker
+  offers no document for a Credential Query that has `trusted_authorities`.
+- **Documents without a usable credential.** The picker does not offer a document that had no usable
+  credential when it was registered, for example because all its credentials had expired or all its
+  one-time credentials were used.
+- **`vp_formats_supported` (OpenID4VP).** The picker does not offer a document when the
+  `vp_formats_supported` of the verifier does not have its format, or has signature algorithms that
+  none of its credentials uses.
+- **Claims that the wallet does not send.** The picker offers the document, but the wallet does not
+  send the claim when:
+  - with SD-JWT VC, the request selects one element of an array or one claim of an object, and the
+    issuer put the whole array or object in one Disclosure, because the wallet would also disclose
+    the parts that were not requested;
+  - with an mDL over `org-iso-mdoc`, the document does not have the requested `age_over_NN` element,
+    also when another `age_over_NN` element gives the answer.
 
-- **DCQL `multiple` matching** — a credential query with `"multiple": true` (returning more than
-  one matching credential for a single query) is not supported; one credential per query is offered.
-- **Array claim paths** — selecting individual array elements, by index (`["nationalities", 0]`) or
-  with the `null` wildcard (`["nationalities", null]`), is not supported. The matcher reads every
-  claim path element as a string, so a numeric index or a `null` wildcard does not resolve.
-  Requesting the whole claim (`["nationalities"]`) works.
+  When the request cannot be satisfied without the claim, it fails. See
+  [When the selected document does not satisfy the request](#when-the-selected-document-does-not-satisfy-the-request).
+- **What the picker shows with `TYPES_ONLY`.** The picker knows the type of each document, but not
+  its claims, so it can show other claims than those in `presentmentSelections`:
+  - It offers every document of the requested type, also one that does not have a requested claim
+    or value. The wallet checks the claims after the selection, and the request can fail.
+  - For a request with `claim_sets`, it shows the claims of the first set. After the selection, the
+    wallet takes the first set that the document satisfies, which can be a later one. For example,
+    the request asks for `["age_equal_or_over", "18"]`, or else for `["birthdate"]`. For a PID that
+    has a `birthdate` but no `age_equal_or_over`, the picker shows the claim of the first set, and
+    `presentmentSelections` has the `birthdate`.
 
-In addition, **`openid4vp-v1-multisigned`** (multi-signed OpenID4VP requests) is not supported yet.
+  The app shows the user the claims of `presentmentSelections` before it sends the response.

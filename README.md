@@ -2845,9 +2845,12 @@ val selection = PresentmentSelection(
 when it has no match for a required Credential Query.
 
 For an ISO/IEC 18013-5 proximity request, `presentmentSelections` has one entry with every matching
-credential, and the user can leave any of them out. Over the Digital Credentials API, the OS picker
-has already narrowed the choices (see [Limitations](DIGITAL_CREDENTIAL_API.md#limitations) for
-`multiple`).
+credential, and the user can leave any of them out.
+
+Over the Digital Credentials API, the choices use only documents that the user selected in the OS
+picker. For a Credential Query with `"multiple": true`, the picker offers all the matching documents
+together, and the user can leave some of them out in the consent UI. See
+[Handling the Transfer Events](DIGITAL_CREDENTIAL_API.md#handling-the-transfer-events).
 
 ##### Building the selection and generating the response
 
