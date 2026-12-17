@@ -25,6 +25,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import org.multipaz.cbor.Simple
 import org.multipaz.cbor.Tstr
 import org.multipaz.claim.MdocClaim
 import org.multipaz.credential.SecureAreaBoundCredential
@@ -334,11 +335,116 @@ class DocRequestExtensionsTest {
         assertSame(source.docRequest, request, "Source must hold the exact DocRequest reference")
     }
 
+    // ── mDL age_over_NN (ISO/IEC 18013-5 §7.2.5) ───────────────────────────────
+
+    @Test
+    fun `age_over_NN of an mDL matches the true attestation with the smallest nn not below NN`() = runBlocking {
+        val doc = mockMdocIssuedDocument(
+            claims = listOf(
+                ageOver(18, true),
+                ageOver(20, true, namespace = "org.iso.18013.5.1.EU"),
+                ageOver(21, true),
+                ageOver(25, true),
+                ageOver(65, false),
+            ),
+        )
+
+        assertEquals(listOf("age_over_21" to false), matchedAgeOver(doc, "age_over_20" to false))
+        assertEquals(listOf("age_over_21" to false), matchedAgeOver(doc, "age_over_21" to false))
+    }
+
+    @Test
+    fun `age_over_NN of an mDL matches the false attestation with the largest nn not above NN`() = runBlocking {
+        val doc = mockMdocIssuedDocument(
+            claims = listOf(ageOver(18, true), ageOver(60, false), ageOver(65, false)),
+        )
+
+        assertEquals(listOf("age_over_65" to false), matchedAgeOver(doc, "age_over_70" to false))
+        assertEquals(listOf("age_over_65" to false), matchedAgeOver(doc, "age_over_65" to false))
+    }
+
+    @Test
+    fun `age_over_NN of an mDL matches nothing when no attestation answers it`() = runBlocking {
+        val doc = mockMdocIssuedDocument(
+            claims = listOf(ageOver(18, true), ageOver(21, true), ageOver(65, false)),
+        )
+        val request = mockDocRequest(nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("age_over_40" to false)))
+
+        assertNull(request.toPresentmentUseCase(mockDocumentManager(documents = listOf(doc))))
+    }
+
+    @Test
+    fun `two age_over_NN requests answered by one attestation give one claim with intent to retain`() =
+        runBlocking {
+            val doc = mockMdocIssuedDocument(claims = listOf(ageOver(18, true), ageOver(21, true)))
+
+            assertEquals(
+                listOf("age_over_21" to true),
+                matchedAgeOver(doc, "age_over_19" to false, "age_over_20" to true),
+            )
+            assertEquals(
+                listOf("age_over_21" to true),
+                matchedAgeOver(doc, "age_over_19" to true, "age_over_20" to false),
+            )
+        }
+
+    @Test
+    fun `age_over_NN outside the mDL docType or namespace matches only the exact element`() = runBlocking {
+        val pid = mockMdocIssuedDocument(
+            docType = PID_DOC_TYPE,
+            claims = listOf(ageOver(21, true, docType = PID_DOC_TYPE)),
+        )
+        val pidRequest = mockDocRequest(
+            docType = PID_DOC_TYPE,
+            nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("age_over_20" to false)),
+        )
+        assertNull(pidRequest.toPresentmentUseCase(mockDocumentManager(documents = listOf(pid))))
+
+        val mdl = mockMdocIssuedDocument(claims = listOf(ageOver(21, true)))
+        val otherNamespaceRequest = mockDocRequest(
+            nameSpaces = mapOf("org.iso.18013.5.1.EU" to mapOf("age_over_20" to false)),
+        )
+        assertNull(otherNamespaceRequest.toPresentmentUseCase(mockDocumentManager(documents = listOf(mdl))))
+
+        val notTwoDigitsRequest = mockDocRequest(
+            nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("age_over_1" to false)),
+        )
+        assertNull(notTwoDigitsRequest.toPresentmentUseCase(mockDocumentManager(documents = listOf(mdl))))
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     private companion object {
         const val ISO_MDL_DOC_TYPE = "org.iso.18013.5.1.mDL"
         const val ISO_MDL_NAMESPACE = "org.iso.18013.5.1"
+        const val PID_DOC_TYPE = "eu.europa.ec.eudi.pid.1"
+    }
+
+    /** An `age_over_NN` [MdocClaim] with a boolean value. */
+    private fun ageOver(
+        nn: Int,
+        value: Boolean,
+        docType: String = ISO_MDL_DOC_TYPE,
+        namespace: String = ISO_MDL_NAMESPACE,
+    ): MdocClaim = MdocClaim(
+        displayName = "age_over_$nn",
+        attribute = null,
+        docType = docType,
+        namespaceName = namespace,
+        dataElementName = "age_over_$nn",
+        value = if (value) Simple.TRUE else Simple.FALSE,
+    )
+
+    /** Matches an mDL request for [elements] against [doc]: each matched element name with its intent to retain. */
+    private suspend fun matchedAgeOver(
+        doc: IssuedDocument,
+        vararg elements: Pair<String, Boolean>,
+    ): List<Pair<String, Boolean>> {
+        val request = mockDocRequest(nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf(*elements)))
+        val useCase = assertNotNull(request.toPresentmentUseCase(mockDocumentManager(documents = listOf(doc))))
+        return useCase.solutions.flatMap { it.matches }.single().claims.keys
+            .filterIsInstance<MdocRequestedClaim>()
+            .map { it.dataElementName to it.intentToRetain }
     }
 
     /** A real [MdocClaim] fixture — the matcher compares by namespace + element name. */
