@@ -51,6 +51,7 @@ import org.multipaz.sdjwt.SdJwt
 import org.multipaz.sdjwt.credential.KeyBoundSdJwtVcCredential
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.time.Clock
 
 /**
  * Registers the wallet's issued documents with the Credential Manager, for the Digital Credential
@@ -142,8 +143,8 @@ internal class DCAPICredentialRegistry private constructor(
          * 3-element array `[displayName, value, matchValue]`, where `matchValue` is the value used to
          * match the document against a request. Each `mdoc` and `sdjwt` entry also has
          * `credentialProfiles`, the algorithms of each credential that
-         * [IssuedDocument.getCredentials] returns, which are matched against the
-         * `vp_formats_supported` of the verifier. When it is empty, the matcher does not show the
+         * [IssuedDocument.getCredentials] returns and that has not expired, which are matched against
+         * the `vp_formats_supported` of the verifier. When it is empty, the matcher does not show the
          * document for any request. With [DCAPIRegisteredData.TYPES_ONLY] an entry has no claims, see
          * [addClaimDisplayNames]. A document that cannot be serialized is left out.
          */
@@ -303,12 +304,15 @@ internal class DCAPICredentialRegistry private constructor(
         }
 
         /**
-         * The COSE algorithms of each credential: those that `issuerauth_alg_values` and
-         * `deviceauth_alg_values` can name for it (OpenID4VP Appendix B.2.2).
+         * The COSE algorithms of each credential that has not expired: those that
+         * `issuerauth_alg_values` and `deviceauth_alg_values` can name for it (OpenID4VP Appendix B.2.2).
          */
         private suspend fun IssuedDocument.mdocCredentialProfiles(): CBORObject =
             CBORObject.NewArray().apply {
-                getCredentials().filterIsInstance<KeyBoundMdocCredential>().forEach { credential ->
+                val now = Clock.System.now()
+                val credentials = getCredentials().filterIsInstance<KeyBoundMdocCredential>()
+                    .filter { now <= it.validUntil }
+                credentials.forEach { credential ->
                     val issuerAlg = credential.issuerAuth.protectedHeaders.getValue(Cose.COSE_LABEL_ALG.toCoseLabel)
                     val key = credential.secureArea.getKeyInfo(credential.alias)
                     val issuerAlgs = OpenID4VPVpFormatsSupported.compatibleMdocIssuerAlgorithms(
@@ -327,12 +331,15 @@ internal class DCAPICredentialRegistry private constructor(
             }
 
         /**
-         * The JOSE algorithms of each credential: those that `sd-jwt_alg_values` and
-         * `kb-jwt_alg_values` can name for it (OpenID4VP Appendix B.3.4).
+         * The JOSE algorithms of each credential that has not expired: those that `sd-jwt_alg_values`
+         * and `kb-jwt_alg_values` can name for it (OpenID4VP Appendix B.3.4).
          */
         private suspend fun IssuedDocument.sdJwtCredentialProfiles(): CBORObject =
             CBORObject.NewArray().apply {
-                getCredentials().filterIsInstance<KeyBoundSdJwtVcCredential>().forEach { credential ->
+                val now = Clock.System.now()
+                val credentials = getCredentials().filterIsInstance<KeyBoundSdJwtVcCredential>()
+                    .filter { now <= it.validUntil }
+                credentials.forEach { credential ->
                     val sdJwt = SdJwt.fromCompactSerialization(credential.issuerProvidedData.decodeToString())
                     val key = credential.secureArea.getKeyInfo(credential.alias)
                     val issuerAlgs = OpenID4VPVpFormatsSupported.compatibleSdJwtIssuerAlgorithms(
