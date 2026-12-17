@@ -473,15 +473,11 @@ if (error is DCAPIException) {
 - **`vp_formats_supported` (OpenID4VP).** The picker does not offer a document when the
   `vp_formats_supported` of the verifier does not have its format, or has signature algorithms that
   none of its credentials uses.
-- **Claims that the wallet does not send.** The picker offers the document, but the wallet does not
-  send the claim when:
-  - with SD-JWT VC, the request selects one element of an array or one claim of an object, and the
-    issuer put the whole array or object in one Disclosure, because the wallet would also disclose
-    the parts that were not requested;
-  - with an mDL over `org-iso-mdoc`, the document does not have the requested `age_over_NN` element,
-    also when another `age_over_NN` element gives the answer.
-
-  When the request cannot be satisfied without the claim, it fails. See
+- **Claims that the wallet does not send.** With SD-JWT VC, when the request selects one element of
+  an array or one claim of an object, and the issuer put the whole array or object in one
+  Disclosure, the picker offers the document, but the wallet does not send the claim, because it
+  would also disclose the parts that were not requested. When the request cannot be satisfied
+  without the claim, it fails. See
   [When the selected document does not satisfy the request](#when-the-selected-document-does-not-satisfy-the-request).
 - **What the picker shows with `TYPES_ONLY`.** The picker knows the type of each document, but not
   its claims, so it can show other claims than those in `presentmentSelections`:

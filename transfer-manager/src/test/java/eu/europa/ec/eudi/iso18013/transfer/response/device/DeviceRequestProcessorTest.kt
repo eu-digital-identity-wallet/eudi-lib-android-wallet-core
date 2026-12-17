@@ -31,7 +31,9 @@ import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.mockito.MockedStatic
+import org.multipaz.cbor.Cbor
 import org.multipaz.mdoc.response.DeviceResponseParser
+import org.multipaz.mdoc.request.DeviceRequest as MultipazDeviceRequest
 import org.multipaz.presentment.PresentmentSelection
 import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.request.MdocRequestedClaim
@@ -167,6 +169,41 @@ class DeviceRequestProcessorTest {
                 issuerNamespaces.flatMap { ns -> getIssuerEntryNames(ns).map { ns to it } }.toSet()
             }
             assertEquals(setOf("org.iso.18013.5.1" to "given_name"), disclosed)
+        }
+
+    @Test
+    fun `process plus generateResponse returns the nearest age attestation for an mDL age_over_NN request`() =
+        runBlocking {
+            // The sample mDL has age_over_15, 18 and 21 true, and age_over_60, 65 and 68 false.
+            val sessionTranscript = Cbor.decode(byteArrayOf(0))
+            val deviceRequest = MultipazDeviceRequest.Builder(sessionTranscript)
+                .addDocRequest(
+                    docType = "org.iso.18013.5.1.mDL",
+                    nameSpaces = mapOf("org.iso.18013.5.1" to mapOf("age_over_20" to false)),
+                )
+                .build()
+            val request = DeviceRequest(
+                sessionTranscriptBytes = Cbor.encode(sessionTranscript),
+                deviceRequestBytes = Cbor.encode(deviceRequest.toDataItem()),
+            )
+            val processor = DeviceRequestProcessor(
+                createDocumentManager(keyLockPassphrase = null),
+                ReaderAuthPolicy.DoNotEnforce(),
+            )
+            val processed = assertIs<ProcessedDeviceRequest>(processor.process(request))
+
+            val result = processed.generateResponse(
+                selection = PresentmentSelection(matches = listOf(processed.firstMatch())),
+                keyUnlockData = emptyMap(),
+            )
+
+            val response = assertIs<DeviceResponse>(assertIs<ResponseResult.Success>(result).response)
+            val document = DeviceResponseParser(
+                encodedDeviceResponse = response.deviceResponseBytes,
+                encodedSessionTranscript = response.sessionTranscriptBytes,
+            ).parse().documents.single()
+            assertEquals(listOf("age_over_21"), document.getIssuerEntryNames("org.iso.18013.5.1"))
+            assertEquals(true, document.getIssuerEntryBoolean("org.iso.18013.5.1", "age_over_21"))
         }
 
     @Test

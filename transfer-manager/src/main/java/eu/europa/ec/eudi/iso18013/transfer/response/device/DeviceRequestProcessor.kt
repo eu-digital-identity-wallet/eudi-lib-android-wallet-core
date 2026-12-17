@@ -30,7 +30,9 @@ import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import kotlinx.coroutines.CancellationException
 import org.multipaz.cbor.Cbor
 import org.multipaz.cbor.DataItem
+import org.multipaz.cbor.Simple
 import org.multipaz.claim.Claim
+import org.multipaz.claim.MdocClaim
 import org.multipaz.claim.findMatchingClaim
 import org.multipaz.cose.Cose
 import org.multipaz.cose.toCoseLabel
@@ -62,6 +64,8 @@ import org.multipaz.mdoc.request.DeviceRequest as MultipazDeviceRequest
  * from the resulting [PresentmentCredentialMatch.claims] map; the disclosure
  * phase will produce an IssuerSigned only for the elements that were actually matched and
  * confirmed by the user, in line with ISO 18013-5 partial-response semantics.
+ * For an mDL, a requested `age_over_NN` element is matched with the age attestation that
+ * ISO/IEC 18013-5 §7.2.5 selects, which can have another `NN`.
  *
  * @property documentManager the document manager to retrieve the requested documents
  * @property readerAuthPolicy the policy for enforcing reader authentication during response generation.
@@ -243,6 +247,8 @@ internal fun DocRequest.toRequestedDocument(): RequestedDocument =
  * simply omitted from [PresentmentCredentialMatch.claims]; the disclosure
  * phase only signs over what the wallet can actually disclose (ISO 18013-5 partial-response
  * semantics). Returns `null` if no candidate credential has any matching element.
+ * For an mDL, a requested `age_over_NN` element is matched with the age attestation that
+ * ISO/IEC 18013-5 §7.2.5 selects, and the matched claim has the name of that attestation.
  *
  * @param documentManager source of candidate wallet documents — only documents whose
  *   `format` matches `docType` are considered.
@@ -278,7 +284,12 @@ internal suspend fun DocRequest.toPresentmentUseCase(
         }
         val matchedClaims: MutableMap<RequestedClaim, Claim> = mutableMapOf()
         for (req in requestedClaims) {
-            credClaims.findMatchingClaim(req)?.let { matchedClaims[req] = it }
+            if (req.isMdlAgeOver()) {
+                credClaims.findIso18013NearestAgeAttestation(req)
+                    ?.let { matchedClaims.putMdlAgeOverAttestation(req, it) }
+            } else {
+                credClaims.findMatchingClaim(req)?.let { matchedClaims[req] = it }
+            }
         }
         // Skip the credential only if it has none of the requested elements.
         if (matchedClaims.isEmpty()) return@mapNotNull null
@@ -298,4 +309,58 @@ internal suspend fun DocRequest.toPresentmentUseCase(
         solutions = matches.map { PresentmentUseCaseSolution(matches = listOf(it)) },
         allowMultiple = docRequestInfo?.uniqueDocSetRequired == false
     )
+}
+
+private const val MDL_DOC_TYPE = "org.iso.18013.5.1.mDL"
+private const val MDL_NAMESPACE = "org.iso.18013.5.1"
+private val AGE_OVER_ELEMENT = Regex("age_over_([0-9]{2})")
+
+/** The `NN` of an `age_over_NN` data element name, or `null` for another name. */
+private fun ageOverNn(dataElementName: String): Int? =
+    AGE_OVER_ELEMENT.matchEntire(dataElementName)?.groupValues?.get(1)?.toInt()
+
+/** Whether this is a request for an mDL `age_over_NN` data element (ISO/IEC 18013-5 §7.2.5). */
+private fun MdocRequestedClaim.isMdlAgeOver(): Boolean =
+    docType == MDL_DOC_TYPE && namespaceName == MDL_NAMESPACE && ageOverNn(dataElementName) != null
+
+/**
+ * Returns the age attestation that answers [request], as ISO/IEC 18013-5 §7.2.5 ("Age attestation:
+ * nearest “true” attestation above request") defines: the `age_over_nn` with value true and the
+ * smallest `nn` equal to or larger than `NN`, else the `age_over_nn` with value false and the
+ * largest `nn` equal to or smaller than `NN`, else `null`.
+ */
+private fun List<Claim>.findIso18013NearestAgeAttestation(request: MdocRequestedClaim): MdocClaim? {
+    val requestedNn = ageOverNn(request.dataElementName) ?: return null
+    val attestations = filterIsInstance<MdocClaim>()
+        .filter { it.namespaceName == MDL_NAMESPACE }
+        .mapNotNull { claim -> ageOverNn(claim.dataElementName)?.let { nn -> nn to claim } }
+    return attestations
+        .filter { (nn, claim) -> claim.value == Simple.TRUE && nn >= requestedNn }
+        .minByOrNull { (nn, _) -> nn }?.second
+        ?: attestations
+            .filter { (nn, claim) -> claim.value == Simple.FALSE && nn <= requestedNn }
+            .maxByOrNull { (nn, _) -> nn }?.second
+}
+
+/**
+ * Puts [attestation] as the match of [request], under the name of the attestation. If the map
+ * already has this attestation, it stays once, with intent to retain if either request has it.
+ */
+private fun MutableMap<RequestedClaim, Claim>.putMdlAgeOverAttestation(
+    request: MdocRequestedClaim,
+    attestation: MdocClaim,
+) {
+    val existing = keys.filterIsInstance<MdocRequestedClaim>().find {
+        it.namespaceName == attestation.namespaceName && it.dataElementName == attestation.dataElementName
+    }
+    when {
+        existing == null -> put(request.copy(dataElementName = attestation.dataElementName), attestation)
+        request.intentToRetain && !existing.intentToRetain -> {
+            val updated = entries.map { (key, claim) ->
+                (if (key == existing) existing.copy(intentToRetain = true) else key) to claim
+            }
+            clear()
+            putAll(updated)
+        }
+    }
 }
