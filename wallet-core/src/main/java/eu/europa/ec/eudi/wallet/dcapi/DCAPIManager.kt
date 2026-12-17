@@ -108,7 +108,12 @@ class DCAPIManager(
             transferEventListeners.onTransferEvent(
                 TransferEvent.RequestReceived(processedRequest = processedRequest, request = request)
             )
-            logger?.i(TAG, "DC API request processed (protocol=$protocol); awaiting user consent")
+            when (processedRequest) {
+                is RequestProcessor.ProcessedRequest.Success ->
+                    logger?.i(TAG, "DC API request processed (protocol=$protocol); awaiting user consent")
+                is RequestProcessor.ProcessedRequest.Failure ->
+                    logger?.e(TAG, "DC API request failed (protocol=$protocol)", processedRequest.error)
+            }
         } catch (e: Exception) {
             logger?.e(TAG, "Error processing request for protocol: $protocol", e)
             transferEventListeners.onTransferEvent(
