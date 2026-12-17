@@ -362,6 +362,12 @@ val matches: List<PresentmentCredentialMatch> =
 > **ℹ️ Soft matching**: a candidate credential appears in the matches list if it has
 > **at least one** of the verifier's requested data elements. Missing elements are silently
 > omitted from `match.claims`. The response may therefore be a partial disclosure.
+>
+> For an mDL (`org.iso.18013.5.1.mDL`), a requested `age_over_NN` element is matched with the
+> age attestation that ISO/IEC 18013-5 §7.2.5 selects, and `match.claims` has the name of that
+> attestation. For example, for `age_over_20`, an mDL with `age_over_18` and `age_over_21` set to
+> true gives `age_over_21`. When two requested elements give the same attestation, `match.claims`
+> has it once.
 
 #### Building the disclosure selection
 
