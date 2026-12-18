@@ -114,12 +114,14 @@ class CrlCache(
         if (kept != null && kept.isFreshAt(now)) return kept.crl
         val fetched = uris.firstNotNullOfOrNull { uri ->
             tryFetch(uri)?.takeIf { it.usable() && (newest == null || !it.thisUpdate.before(newest.crl.thisUpdate)) }
-                ?.let { keep(uri, CrlStore.StoredCrl(it, now)) { crl -> crl.usable() }.crl }
+                ?.let { keep(uri, CrlStore.StoredCrl(it, now)) { crl -> crl.applies() }.crl.takeIf { crl -> crl.usable() } }
         }
-        val served = listOfNotNull(fetched, kept?.crl).maxByOrNull { it.thisUpdate } ?: return null
+        val served = listOfNotNull(fetched, kept?.crl).maxByOrNull { it.thisUpdate }
         // Another validation may have kept a newer CRL during the downloads.
         val latest = newestKept()
-        if (latest != null && latest.crl.thisUpdate.after(served.thisUpdate)) return latest.crl.takeIf { it.isCurrentAt(now) }
+        if (latest != null && (served == null || latest.crl.thisUpdate.after(served.thisUpdate))) {
+            return latest.crl.takeIf { it.isCurrentAt(now) }
+        }
         return served
     }
 
@@ -150,10 +152,10 @@ class CrlCache(
         null
     }
 
-    private fun keep(uri: URI, downloaded: CrlStore.StoredCrl, usable: (X509CRL) -> Boolean): CrlStore.StoredCrl =
+    private fun keep(uri: URI, downloaded: CrlStore.StoredCrl, applies: (X509CRL) -> Boolean): CrlStore.StoredCrl =
         synchronized(locks.computeIfAbsent(uri) { Any() }) {
             val previous = stored(uri)
-            if (previous != null && usable(previous.crl) && previous.crl.thisUpdate.after(downloaded.crl.thisUpdate)) {
+            if (previous != null && applies(previous.crl) && previous.crl.thisUpdate.after(downloaded.crl.thisUpdate)) {
                 return previous
             }
             entries[uri] = downloaded
