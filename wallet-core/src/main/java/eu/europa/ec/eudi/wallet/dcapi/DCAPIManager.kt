@@ -147,7 +147,7 @@ class DCAPIManager(
     }
 }
 
-class DCAPIException(message: String, cause: Throwable? = null): Exception(message, cause) {
+open class DCAPIException(message: String, cause: Throwable? = null): Exception(message, cause) {
     fun toIntent(): Intent {
         val resultData = Intent()
         PendingIntentHandler.setGetCredentialException(

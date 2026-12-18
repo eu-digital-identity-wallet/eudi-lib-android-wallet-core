@@ -231,15 +231,33 @@ only the second has a `birthdate`:
 
 | The user selects | `TYPES_ONLY` | `TYPES_AND_ATTRIBUTES` |
 |---|---|---|
-| the first PID | It is in the picker. After the selection, the request fails with an error. | It is not in the picker. |
+| the first PID | It is in the picker. After the selection, the request fails with an error that carries the second PID as an alternative. | It is not in the picker. |
 | the second PID | It is in the picker. The wallet continues with it. | It is in the picker. The wallet continues with it. |
 
-The wallet never replaces the selected document with another one. `TransferEvent.RequestReceived`
-then has a `RequestProcessor.ProcessedRequest.Failure`, which `event.processedRequest.getOrThrow()`
-throws, and no response is created. The error is a `DCAPIException`. A request with
-`transaction_data` can also fail with an `OpenId4VpRequestException`, when no matching document of the
-wallet can authorize the transaction. The app tells the user that the selected document cannot be used
-for this request, so that the user can start again and select another one.
+The wallet does not replace the selected document by itself. `TransferEvent.RequestReceived` then has
+a `RequestProcessor.ProcessedRequest.Failure`, which `event.processedRequest.getOrThrow()` throws, and
+no response is created. A request with `transaction_data` can also fail with an
+`OpenId4VpRequestException`, when no matching document of the wallet can authorize the transaction.
+
+- When other documents of the wallet satisfy the request, the error is a
+  `SelectedDocumentMismatchException`, a subclass of `DCAPIException`. Its `alternatives` is the
+  request processed with all the documents of the wallet that match it. The app can show the error, or
+  ask the user whether to continue with another document and then show `alternatives` on its consent
+  screen, like any processed request.
+- Otherwise the error is a `DCAPIException`. The app tells the user that the selected document cannot
+  be used for this request.
+
+```kotlin
+val error = (event.processedRequest as? RequestProcessor.ProcessedRequest.Failure)?.error
+if (error is SelectedDocumentMismatchException) {
+    // Ask the user whether to continue with another document, then show
+    // error.alternatives?.presentmentSelections on the consent screen.
+}
+```
+
+When the error is a `SelectedDocumentMismatchException`, the transaction log records the request as
+not completed, with the error as the reason. When the app continues with `alternatives` and sends the
+response, the entry becomes completed.
 
 If the app returns the error with `DCAPIException.toIntent()`, the verifier receives its message and
 learns that the user has a document of the requested type that does not satisfy the request.
