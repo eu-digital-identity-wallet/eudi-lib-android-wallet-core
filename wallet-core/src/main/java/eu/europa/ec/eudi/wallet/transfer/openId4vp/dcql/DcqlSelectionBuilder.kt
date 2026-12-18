@@ -17,6 +17,7 @@
 package eu.europa.ec.eudi.wallet.transfer.openId4vp.dcql
 
 import eu.europa.ec.eudi.openid4vp.dcql.QueryId
+import org.multipaz.openid.dcql.DcqlCredentialQuery
 import org.multipaz.presentment.PresentmentCredentialMatch
 import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 import org.multipaz.presentment.PresentmentData
@@ -33,29 +34,28 @@ import org.multipaz.presentment.PresentmentUseCaseSolution
  * Within one `credential_sets` option of a use case, solutions with the same queries and the
  * same matches for the `multiple = false` queries are merged into one choice holding all their
  * matches; every other solution stays its own choice. So each choice is one solution or the
- * union of such solutions. Each query is matched back through the match source; missing
- * sources are treated as `multiple = false`.
+ * union of such solutions. The query of a match and its `multiple` flag are the
+ * `credentialQuery` of the match source; a match without an OpenID4VP source is treated as
+ * `multiple = false`.
  * Optional use cases add an extra "skip" pick so the user can leave them out. The final
  * list combines the picks across use cases. When several `credential_sets` name the same
  * query, a choice holds each match of the query once, and a single match when the query has
  * `multiple = false`.
  *
  * @param data the input presentment data.
- * @param multipleByQueryId the `multiple` flag per query (missing keys default to `false`).
  * @return the list of choices, or an empty list when nothing can satisfy the request.
  */
 internal fun buildMultipleAwareSelections(
     data: PresentmentData,
-    multipleByQueryId: Map<QueryId, Boolean>,
 ): List<PresentmentSelection> {
 
     // The query a match answers, or null when its source is not an OpenID4VP query.
-    fun queryIdOf(match: PresentmentCredentialMatch): QueryId? =
-        (match.source as? PresentmentCredentialMatchSourceOpenID4VP)?.credentialQuery?.id
-            ?.let(::QueryId)
+    fun queryOf(match: PresentmentCredentialMatch): DcqlCredentialQuery? =
+        (match.source as? PresentmentCredentialMatchSourceOpenID4VP)?.credentialQuery
 
-    fun allowsMultiple(match: PresentmentCredentialMatch): Boolean =
-        queryIdOf(match)?.let { multipleByQueryId[it] } ?: false
+    fun queryIdOf(match: PresentmentCredentialMatch): QueryId? = queryOf(match)?.id?.let(::QueryId)
+
+    fun allowsMultiple(match: PresentmentCredentialMatch): Boolean = queryOf(match)?.multiple ?: false
 
     // For each option, merge the solutions that have the same queries and the same matches
     // for the `multiple = false` queries. Each group becomes one pick holding, per query,

@@ -180,10 +180,6 @@ class DcqlRequestProcessor(
                 return invalidTransactionData(e)
             }
 
-            // Each query's `multiple` flag, forwarded to [ProcessedDcqlRequest]
-            val multipleByQueryId: Map<QueryId, Boolean> = credentials.value
-                .associate { query -> query.id to query.multipleOrDefault }
-
             // Apply credential_sets rules to produce the use cases.
             val useCases = credentialSetsMatcher.toPresentmentUseCases(
                 credentials = credentials,
@@ -199,7 +195,6 @@ class DcqlRequestProcessor(
                 trustMetadata = trustMetadata,
                 msoMdocNonce = generateJarmNonce(),
                 readerAuthPolicy = readerAuthPolicy,
-                multipleByQueryId = multipleByQueryId,
                 wrpRegistration = wrpRegistration
             )
         } catch (e: Throwable) {
