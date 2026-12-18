@@ -13,7 +13,7 @@ release
 |---|---|
 | store | where the CRLs are kept across restarts, or `null` to keep them in memory only. A failure of the store is passed to errorLogger: the CRL is then kept in memory only. |
 | refreshInterval | how long a CRL is used before it is downloaded again; must be positive. With [Duration.INFINITE](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/-companion/-i-n-f-i-n-i-t-e.html), a CRL is downloaded again only at its `nextUpdate`. A longer interval delays seeing a revocation. |
-| downloadTimeout | the upper bound for one download of the default fetch, from 1 millisecond to `Int.MAX_VALUE` milliseconds |
+| downloadTimeout | the upper bound for one download of the default fetch, without the name resolution of the host, from 1 millisecond to `Int.MAX_VALUE` milliseconds |
 | errorLogger | called for a failed download and for a failure of store, with the exception; `null` reports nothing |
 | clock | the current time |
 | fetch | downloads the CRL of a distribution point; by default with [java.net.HttpURLConnection](https://developer.android.com/reference/kotlin/java/net/HttpURLConnection.html) within downloadTimeout |

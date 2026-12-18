@@ -6,7 +6,7 @@ class [CrlCache](index.md)(store: [CrlStore](../-crl-store/index.md)? = null, re
 
 A [CrlSource](../-crl-source/index.md) that downloads the CRLs from the certificates' HTTP(S) CRL distribution points and keeps them, so that a validation does not download them every time.
 
-For each certificate, it serves the newest CRL that it keeps. It downloads the CRL again once refreshInterval has passed since the download or the CRL's `nextUpdate` is reached; if the download fails, it serves the kept CRL as long as the platform would use it. Only CRLs that the platform's revocation checker would use for the certificate are served or kept. A certificate without an HTTP(S) distribution point, or whose CRL cannot be downloaded, gets no CRL.
+For each certificate, it serves the newest CRL that it keeps, and never a CRL older than one of the same issuer that it keeps for the certificate's distribution points, also when that one is past its `nextUpdate`. It downloads the CRL again once refreshInterval has passed since the download or the CRL's `nextUpdate` is reached; if the download fails, it serves the kept CRL as long as the platform would use it. Only CRLs that the platform's revocation checker would use for the certificate are served or kept. A certificate without an HTTP(S) distribution point, or whose CRL cannot be downloaded, gets no CRL.
 
 #### Parameters
 
@@ -16,7 +16,7 @@ release
 |---|---|
 | store | where the CRLs are kept across restarts, or `null` to keep them in memory only. A failure of the store is passed to errorLogger: the CRL is then kept in memory only. |
 | refreshInterval | how long a CRL is used before it is downloaded again; must be positive. With [Duration.INFINITE](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/-companion/-i-n-f-i-n-i-t-e.html), a CRL is downloaded again only at its `nextUpdate`. A longer interval delays seeing a revocation. |
-| downloadTimeout | the upper bound for one download of the default fetch, from 1 millisecond to `Int.MAX_VALUE` milliseconds |
+| downloadTimeout | the upper bound for one download of the default fetch, without the name resolution of the host, from 1 millisecond to `Int.MAX_VALUE` milliseconds |
 | errorLogger | called for a failed download and for a failure of store, with the exception; `null` reports nothing |
 | clock | the current time |
 | fetch | downloads the CRL of a distribution point; by default with [java.net.HttpURLConnection](https://developer.android.com/reference/kotlin/java/net/HttpURLConnection.html) within downloadTimeout |
