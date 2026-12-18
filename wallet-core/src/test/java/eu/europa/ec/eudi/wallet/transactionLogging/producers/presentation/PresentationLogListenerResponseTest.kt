@@ -53,11 +53,8 @@ class PresentationLogListenerResponseTest {
         listener.logBuilder = spyk(PresentationLogBuilder()) {
             every { withPresentedClaims(any(), any()) } answers { firstArg() }
         }
-        val success = mockk<RequestProcessor.ProcessedRequest.Success>(relaxed = true) {
+        val processedRequest = mockk<RequestProcessor.ProcessedRequest.Success>(relaxed = true) {
             every { trustMetadata } returns null
-        }
-        val processedRequest = mockk<RequestProcessor.ProcessedRequest> {
-            every { getOrNull() } returns success
         }
         listener.onTransferEvent(
             TransferEvent.RequestReceived(

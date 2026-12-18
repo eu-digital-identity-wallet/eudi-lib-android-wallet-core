@@ -18,6 +18,7 @@ package eu.europa.ec.eudi.wallet.dcapi.process.isomdoc
 
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIRequest
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
 import eu.europa.ec.eudi.wallet.dcapi.internal.*
 
@@ -45,6 +46,9 @@ import org.multipaz.mdoc.zkp.ZkSystemRepository
  *
  * It delegates to the ISO 18013-5 [DeviceRequestProcessor] and narrows the result to the
  * document(s) the OS credential picker selected, so the wallet only discloses what the user chose.
+ * When the selected documents match no requested document, the result is a
+ * [RequestProcessor.ProcessedRequest.Failure] with a [SelectedDocumentMismatchException] when other
+ * documents match, otherwise with a [DCAPIException].
  *
  * @param documentManager provides the issued documents to match against the request.
  * @param readerTrustStore trust store used to verify the reader's authentication.
@@ -102,9 +106,22 @@ class IsoMdocDCAPIRequestProcessor(
             .filterByCredentialIds(selectedIds)
         if (filteredPresentmentData.useCases.isEmpty()) {
             logger?.e(TAG, "No requested document found for credential IDs: $selectedIds")
-            return RequestProcessor.ProcessedRequest.Failure(
-                DCAPIException("The selected document does not satisfy the request"),
-            )
+            val error = if (processedDeviceRequest.presentmentData.useCases.isEmpty()) {
+                DCAPIException("The selected document does not satisfy the request")
+            } else {
+                SelectedDocumentMismatchException(
+                    alternatives = ProcessedIsoMdocDCAPIRequest(
+                        processedDeviceRequest = processedDeviceRequest,
+                        providerGetCredentialRequest = request.providerGetCredentialRequest,
+                        origin = origin,
+                        presentmentData = processedDeviceRequest.presentmentData,
+                        requester = processedDeviceRequest.requester,
+                        trustMetadata = processedDeviceRequest.trustMetadata,
+                        logger = logger
+                    ),
+                )
+            }
+            return RequestProcessor.ProcessedRequest.Failure(error)
         }
 
         return ProcessedIsoMdocDCAPIRequest(

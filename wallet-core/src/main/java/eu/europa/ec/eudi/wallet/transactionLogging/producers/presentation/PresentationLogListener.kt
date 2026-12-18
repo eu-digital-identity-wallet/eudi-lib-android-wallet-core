@@ -20,9 +20,11 @@ import eu.europa.ec.eudi.iso18013.transfer.QrEngagementNotStartedException
 import eu.europa.ec.eudi.iso18013.transfer.ResponseNotSentException
 import eu.europa.ec.eudi.iso18013.transfer.SessionTranscriptBytes
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
+import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.Response
 import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceRequest
 import eu.europa.ec.eudi.iso18013.transfer.response.device.DeviceResponse
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.logging.Logger
 import eu.europa.ec.eudi.wallet.transactionLogging.TransactionLogManager
 import eu.europa.ec.eudi.wallet.transactionLogging.producers.toNoncompletionReason
@@ -151,11 +153,21 @@ class PresentationLogListener(
                     log = logBuilder.createEmptyPresentationLog()
                     finalized = false
                     sessionTranscript = (event.request as? DeviceRequest)?.sessionTranscriptBytes
+                    // When the documents selected in the credential picker do not satisfy the request,
+                    // the app can continue with other documents, so the request is logged from them.
+                    // The entry stays not completed, with this error as its reason, until a response
+                    // is sent.
+                    val mismatch = (event.processedRequest as? RequestProcessor.ProcessedRequest.Failure)
+                        ?.error as? SelectedDocumentMismatchException
+                    val processedRequest = mismatch?.alternatives ?: event.processedRequest
                     // A transaction exists only if the request could be processed; otherwise it is a
                     // wrong-type or garbage scan that should not be logged.
-                    hasProcessableRequest = event.processedRequest.getOrNull() != null
-                    log = logBuilder.withRequest(log, event.request, event.processedRequest)
-                    log = logBuilder.withRelyingParty(log, event.processedRequest)
+                    hasProcessableRequest = processedRequest.getOrNull() != null
+                    log = logBuilder.withRequest(log, event.request, processedRequest)
+                    log = logBuilder.withRelyingParty(log, processedRequest)
+                    if (mismatch != null) {
+                        log = logBuilder.withError(log, mismatch.toNoncompletionReason(REASON_REQUEST_ERROR))
+                    }
                 } catch (e: Throwable) {
                     logError(e, "onTransferEvent: RequestReceived")
                     log = logBuilder.withError(log, e.toNoncompletionReason(REASON_REQUEST_ERROR))

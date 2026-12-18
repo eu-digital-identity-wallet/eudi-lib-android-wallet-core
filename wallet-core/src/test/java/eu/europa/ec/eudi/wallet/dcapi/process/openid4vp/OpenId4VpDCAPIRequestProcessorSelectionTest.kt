@@ -27,6 +27,7 @@ import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIRequest
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.document.DocumentManager
 import eu.europa.ec.eudi.wallet.document.IssuedDocument
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
@@ -53,6 +54,7 @@ import org.multipaz.claim.MdocClaim
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 /**
@@ -81,12 +83,14 @@ class OpenId4VpDCAPIRequestProcessorSelectionTest {
     fun tearDown() = unmockkAll()
 
     @Test
-    fun `a selected document without a requested claim is rejected`(): Unit = runBlocking {
-        val processed = process("""{"credentials": [${query("pid", PID)}]}""", selected = listOf("pid-1"))
+    fun `a selected document without a requested claim is rejected with the documents that have it`(): Unit =
+        runBlocking {
+            val processed = process("""{"credentials": [${query("pid", PID)}]}""", selected = listOf("pid-1"))
 
-        val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
-        assertIs<DCAPIException>(failure.error)
-    }
+            val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
+            val error = assertIs<SelectedDocumentMismatchException>(failure.error)
+            assertEquals(listOf(listOf("pid-2")), error.alternatives?.documentChoices())
+        }
 
     @Test
     fun `a selected document is rejected when no document of the wallet has the requested claim`(): Unit =
@@ -98,6 +102,7 @@ class OpenId4VpDCAPIRequestProcessorSelectionTest {
 
             val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
             assertIs<DCAPIException>(failure.error)
+            assertFalse(failure.error is SelectedDocumentMismatchException)
         }
 
     @Test
@@ -108,7 +113,8 @@ class OpenId4VpDCAPIRequestProcessorSelectionTest {
         )
 
         val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
-        assertIs<DCAPIException>(failure.error)
+        val error = assertIs<SelectedDocumentMismatchException>(failure.error)
+        assertEquals(listOf(listOf("pid-2", "mdl-2")), error.alternatives?.documentChoices())
     }
 
     @Test
@@ -184,6 +190,10 @@ class OpenId4VpDCAPIRequestProcessorSelectionTest {
 
         assertEquals(listOf(listOf("pid")), processed.choices())
     }
+
+    /** The document ids of each choice. */
+    private fun RequestProcessor.ProcessedRequest.Success.documentChoices(): List<List<String>> =
+        presentmentSelections.map { selection -> selection.matches.map { it.credential.document.identifier } }
 
     /** The credential query ids of each choice. */
     private fun RequestProcessor.ProcessedRequest.choices(): List<List<String>> =
