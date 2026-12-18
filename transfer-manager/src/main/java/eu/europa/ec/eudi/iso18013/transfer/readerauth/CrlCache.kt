@@ -108,14 +108,19 @@ class CrlCache(
         fun X509CRL.usable() = isUsedByPlatformFor(certificate, issuer, issuerIsTrustAnchor, now)
         fun X509CRL.applies() = appliesTo(certificate, issuer, issuerIsTrustAnchor)
         // The newest CRL of the issuer kept for any distribution point of the certificate; no older one is served.
-        val newest = uris.mapNotNull { uri -> stored(uri)?.takeIf { it.crl.applies() } }.maxByOrNull { it.crl.thisUpdate }
+        fun newestKept() = uris.mapNotNull { uri -> stored(uri)?.takeIf { it.crl.applies() } }.maxByOrNull { it.crl.thisUpdate }
+        val newest = newestKept()
         val kept = newest?.takeIf { it.crl.isCurrentAt(now) }
         if (kept != null && kept.isFreshAt(now)) return kept.crl
         val fetched = uris.firstNotNullOfOrNull { uri ->
             tryFetch(uri)?.takeIf { it.usable() && (newest == null || !it.thisUpdate.before(newest.crl.thisUpdate)) }
                 ?.let { keep(uri, CrlStore.StoredCrl(it, now)) { crl -> crl.usable() }.crl }
         }
-        return listOfNotNull(fetched, kept?.crl).maxByOrNull { it.thisUpdate }
+        val served = listOfNotNull(fetched, kept?.crl).maxByOrNull { it.thisUpdate } ?: return null
+        // Another validation may have kept a newer CRL during the downloads.
+        val latest = newestKept()
+        if (latest != null && latest.crl.thisUpdate.after(served.thisUpdate)) return latest.crl.takeIf { it.isCurrentAt(now) }
+        return served
     }
 
     private fun CrlStore.StoredCrl.isFreshAt(now: Instant): Boolean = !fetchedAt.isAfter(now) &&
