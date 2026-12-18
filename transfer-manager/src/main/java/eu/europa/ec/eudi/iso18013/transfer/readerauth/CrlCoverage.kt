@@ -57,9 +57,18 @@ internal fun X509CRL.isUsedByPlatformFor(
     issuer: X509Certificate,
     issuerIsTrustAnchor: Boolean,
     now: Instant,
+): Boolean = isCurrentAt(now) && appliesTo(certificate, issuer, issuerIsTrustAnchor)
+
+/**
+ * The conditions of [isUsedByPlatformFor] except the first: whether the platform uses this CRL for
+ * [certificate] while it is current.
+ */
+internal fun X509CRL.appliesTo(
+    certificate: X509Certificate,
+    issuer: X509Certificate,
+    issuerIsTrustAnchor: Boolean,
 ): Boolean =
-    isCurrentAt(now) &&
-        isSignedByIssuerOf(certificate, issuer, issuerIsTrustAnchor) &&
+    isSignedByIssuerOf(certificate, issuer, issuerIsTrustAnchor) &&
         criticalExtensionOIDs.orEmpty().all { it == Extension.issuingDistributionPoint.id } &&
         scopeIncludes(certificate)
 
@@ -69,7 +78,7 @@ private val PLATFORM_CLOCK_SKEW: Duration = Duration.ofMinutes(15)
 /** The `cRLSign` bit of [X509Certificate.getKeyUsage]. */
 private const val CRL_SIGN = 6
 
-private fun X509CRL.isCurrentAt(now: Instant): Boolean {
+internal fun X509CRL.isCurrentAt(now: Instant): Boolean {
     val nextUpdate = nextUpdate?.toInstant() ?: return false
     return !thisUpdate.toInstant().isAfter(now + PLATFORM_CLOCK_SKEW) &&
         !nextUpdate.isBefore(now - PLATFORM_CLOCK_SKEW)

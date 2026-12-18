@@ -40,11 +40,13 @@ import kotlin.time.toKotlinDuration
  * A [CrlSource] that downloads the CRLs from the certificates' HTTP(S) CRL distribution points and
  * keeps them, so that a validation does not download them every time.
  *
- * For each certificate, it serves the newest CRL that it keeps. It downloads the CRL again once
- * [refreshInterval] has passed since the download or the CRL's `nextUpdate` is reached; if the
- * download fails, it serves the kept CRL as long as the platform would use it. Only CRLs that the
- * platform's revocation checker would use for the certificate are served or kept. A certificate
- * without an HTTP(S) distribution point, or whose CRL cannot be downloaded, gets no CRL.
+ * For each certificate, it serves the newest CRL that it keeps, and never a CRL older than one of
+ * the same issuer that it keeps for the certificate's distribution points, also when that one is
+ * past its `nextUpdate`. It downloads the CRL again once [refreshInterval] has passed since the
+ * download or the CRL's `nextUpdate` is reached; if the download fails, it serves the kept CRL as
+ * long as the platform would use it. Only CRLs that the platform's revocation checker would use for
+ * the certificate are served or kept. A certificate without an HTTP(S) distribution point, or whose
+ * CRL cannot be downloaded, gets no CRL.
  *
  * @param store where the CRLs are kept across restarts, or `null` to keep them in memory only. A
  * failure of the store is passed to [errorLogger]: the CRL is then kept in memory only.
@@ -104,11 +106,14 @@ class CrlCache(
     ): X509CRL? {
         val uris = certificate.distributionPointNames().httpUris()
         fun X509CRL.usable() = isUsedByPlatformFor(certificate, issuer, issuerIsTrustAnchor, now)
-        // The newest CRL kept for any distribution point of the certificate.
-        val kept = uris.mapNotNull { uri -> stored(uri)?.takeIf { it.crl.usable() } }.maxByOrNull { it.crl.thisUpdate }
+        fun X509CRL.applies() = appliesTo(certificate, issuer, issuerIsTrustAnchor)
+        // The newest CRL of the issuer kept for any distribution point of the certificate; no older one is served.
+        val newest = uris.mapNotNull { uri -> stored(uri)?.takeIf { it.crl.applies() } }.maxByOrNull { it.crl.thisUpdate }
+        val kept = newest?.takeIf { it.crl.isCurrentAt(now) }
         if (kept != null && kept.isFreshAt(now)) return kept.crl
         val fetched = uris.firstNotNullOfOrNull { uri ->
-            tryFetch(uri)?.takeIf { it.usable() }?.let { keep(uri, CrlStore.StoredCrl(it, now)) { crl -> crl.usable() }.crl }
+            tryFetch(uri)?.takeIf { it.usable() && (newest == null || !it.thisUpdate.before(newest.crl.thisUpdate)) }
+                ?.let { keep(uri, CrlStore.StoredCrl(it, now)) { crl -> crl.usable() }.crl }
         }
         return listOfNotNull(fetched, kept?.crl).maxByOrNull { it.thisUpdate }
     }

@@ -176,6 +176,18 @@ class CrlCacheTest {
     }
 
     @Test
+    fun `the same CRL downloaded again is kept for another refresh interval`() {
+        val cache = cache()
+        cache.crlsFor()
+        after(1.hours)
+        cache.crlsFor()
+        after(59.minutes)
+
+        assertEquals(listOf(crl), cache.crlsFor())
+        assertEquals(2, downloads.size)
+    }
+
+    @Test
     fun `downloads the CRL again once it reaches its nextUpdate`() {
         val cache = cache(refreshInterval = Duration.INFINITE)
         cache.crlsFor()
@@ -256,16 +268,17 @@ class CrlCacheTest {
     }
 
     @Test
-    fun `an older CRL replaces a newer one that the platform would no longer use`() {
+    fun `an older CRL does not replace a newer one that is past its nextUpdate`() {
         val store = MemoryStore()
         val cache = cache(store = store)
-        served[first] = pki.intermediateCrl(validity = 1.hours.toJavaDuration())
+        val newer = pki.intermediateCrl(validity = 1.hours.toJavaDuration())
+        served[first] = newer
         cache.crlsFor()
         served[first] = older
         after(2.hours)
 
-        assertEquals(listOf(older), cache.crlsFor())
-        assertEquals(older, store.crls[first]?.crl)
+        assertEquals(emptyList(), cache.crlsFor())
+        assertEquals(newer, store.crls[first]?.crl)
     }
 
     @Test
@@ -279,6 +292,28 @@ class CrlCacheTest {
         assertEquals(listOf(crl), cache.crlsFor(signerWithTwo))
         after(10.minutes)
         assertEquals(listOf(crl), cache.crlsFor(signerWithTwo))
+    }
+
+    @Test
+    fun `an older CRL of another distribution point is not served after a newer kept one is past its nextUpdate`() {
+        val store = MemoryStore()
+        store.crls[first] = CrlStore.StoredCrl(pki.intermediateCrl(validity = 1.hours.toJavaDuration()), now)
+        store.crls[mirror] = CrlStore.StoredCrl(older, now)
+        failing += first
+        served[mirror] = older
+        after(2.hours)
+
+        assertEquals(emptyList(), cache(store = store).crlsFor(signerWithTwo))
+    }
+
+    @Test
+    fun `a newer CRL signed with another key does not keep out the CRL of the certificate's issuer`() {
+        val store = MemoryStore()
+        store.crls[first] = CrlStore.StoredCrl(pki.intermediateCrl(signingKeys = pki.keyPair()), now)
+        served[first] = older
+
+        assertEquals(listOf(older), cache(store = store).crlsFor())
+        assertEquals(older, store.crls[first]?.crl)
     }
 
     // The store

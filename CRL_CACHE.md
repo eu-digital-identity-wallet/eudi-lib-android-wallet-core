@@ -110,13 +110,19 @@ bounded by `downloadTimeout`.
 
 For each certificate, the cache:
 
-- takes the newest CRL that it keeps for any of the certificate's distribution points, among those
-  the platform would use;
+- takes the newest CRL of the certificate's issuer that it keeps for any of the certificate's
+  distribution points;
 - serves it without a download if it was downloaded less than `refreshInterval` ago and its
   `nextUpdate` is not reached;
 - otherwise downloads from the distribution points in turn, until one delivers a CRL that the
-  platform would use, and serves the newer of that CRL and the kept one;
+  platform would use and that is not older than the kept one, and serves the newer of the two;
 - when no distribution point delivers one, serves the kept CRL as long as the platform would use it.
+
+A CRL older than a kept one is never served, also when the kept one is past its `nextUpdate`, for
+example when a distribution point serves an older CRL again. The certificate then has no CRL from
+the cache until a newer one is delivered, and the revocation policy decides as for a certificate
+without a supplied CRL: with `CRLPriority` and `OCSPPriority`, the platform can then download a CRL
+itself, which may be the older one.
 
 ### Example
 
