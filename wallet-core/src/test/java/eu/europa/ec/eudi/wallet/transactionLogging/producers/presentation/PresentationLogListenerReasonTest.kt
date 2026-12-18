@@ -19,16 +19,21 @@ package eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation
 import eu.europa.ec.eudi.iso18013.transfer.TransferEvent
 import eu.europa.ec.eudi.iso18013.transfer.response.Request
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
+import eu.europa.ec.eudi.wallet.dcapi.DCAPIRequest
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.transactionLogging.TransactionLogManager
 import eu.europa.ec.eudi.wallet.transactionLogging.model.TransactionEntry
 import eu.europa.ec.eudi.wallet.transactionLogging.model.TransactionResult
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
+import io.mockk.verify
 import java.net.URI
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -238,15 +243,62 @@ class PresentationLogListenerReasonTest {
         )
     }
 
+    @Test
+    fun `a selected document that does not satisfy the request is logged as not completed with the error`() {
+        val recorder = RecordingLogManager()
+        val listener = listener(recorder)
+
+        listener.onTransferEvent(TransferEvent.RequestReceived(selectedDocumentMismatch(), mockk<DCAPIRequest>()))
+
+        val pending = assertIs<TransactionEntry.Presentation>(recorder.entries.single())
+        val result = assertIs<TransactionResult.NotCompleted>(pending.transactionResult)
+        assertEquals("The selected document does not satisfy the request", result.reason)
+        assertFalse(listener.finalized)
+    }
+
+    @Test
+    fun `a selected document mismatch is logged with the request and relying party of its alternatives`() {
+        val listener = listener(RecordingLogManager())
+        val builder = spyk(PresentationLogBuilder())
+        listener.logBuilder = builder
+        val mismatch = selectedDocumentMismatch()
+        val alternatives = assertNotNull((mismatch.error as SelectedDocumentMismatchException).alternatives)
+
+        listener.onTransferEvent(TransferEvent.RequestReceived(mismatch, mockk<DCAPIRequest>()))
+
+        verify { builder.withRequest(any(), any(), alternatives) }
+        verify { builder.withRelyingParty(any(), alternatives) }
+    }
+
+    @Test
+    fun `a response sent with the alternatives of a selected document mismatch completes the entry`() {
+        val recorder = RecordingLogManager()
+        val listener = listener(recorder)
+
+        listener.onTransferEvent(TransferEvent.RequestReceived(selectedDocumentMismatch(), mockk<DCAPIRequest>()))
+        listener.onTransferEvent(TransferEvent.IntentToSend(mockk(relaxed = true)))
+
+        val entry = assertIs<TransactionEntry.Presentation>(recorder.entries.last())
+        assertEquals(TransactionResult.Completed, entry.transactionResult)
+    }
+
+    /** A DC API request whose selected document does not satisfy it, with other documents that do. */
+    private fun selectedDocumentMismatch(): RequestProcessor.ProcessedRequest.Failure =
+        RequestProcessor.ProcessedRequest.Failure(
+            SelectedDocumentMismatchException(
+                alternatives = mockk<RequestProcessor.ProcessedRequest.Success>(relaxed = true) {
+                    every { trustMetadata } returns null
+                },
+            ),
+        )
+
     /** A request the wallet could process (Success) — with no trust metadata for the relying party. */
-    private fun processableRequest(): RequestProcessor.ProcessedRequest {
-        val success = mockk<RequestProcessor.ProcessedRequest.Success>(relaxed = true) {
+    private fun processableRequest(): RequestProcessor.ProcessedRequest =
+        mockk<RequestProcessor.ProcessedRequest.Success>(relaxed = true) {
             every { trustMetadata } returns null
         }
-        return mockk<RequestProcessor.ProcessedRequest> { every { getOrNull() } returns success }
-    }
 
     /** A request the wallet could NOT process (no success payload) — a wrong-type/garbage scan. */
     private fun unprocessableRequest(): RequestProcessor.ProcessedRequest =
-        mockk<RequestProcessor.ProcessedRequest> { every { getOrNull() } returns null }
+        RequestProcessor.ProcessedRequest.Failure(IllegalArgumentException("unprocessable"))
 }

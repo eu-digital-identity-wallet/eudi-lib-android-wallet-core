@@ -24,9 +24,13 @@ import androidx.credentials.registry.provider.selectedCredentialSet
 import eu.europa.ec.eudi.iso18013.transfer.response.ReaderAuthPolicy
 import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
+import eu.europa.ec.eudi.wallet.document.IssuedDocument
+import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIRequest
 import eu.europa.ec.eudi.wallet.dcapi.internal.getDCAPIIsoMdocSessionTranscript
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -40,6 +44,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.multipaz.asn1.ASN1Integer
 import org.multipaz.cbor.Cbor
+import org.multipaz.cbor.Tstr
+import org.multipaz.claim.MdocClaim
+import org.multipaz.mdoc.credential.KeyBoundMdocCredential
 import org.multipaz.crypto.AsymmetricKey
 import org.multipaz.crypto.Crypto
 import org.multipaz.crypto.EcCurve
@@ -51,6 +58,7 @@ import org.multipaz.mdoc.util.MdocUtil
 import org.robolectric.RobolectricTestRunner
 import kotlin.io.encoding.Base64
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -99,6 +107,52 @@ class IsoMdocDCAPIRequestProcessorTest {
         val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
         val error = assertIs<DCAPIException>(failure.error)
         assertEquals("The selected document does not satisfy the request", error.message)
+        assertFalse(error is SelectedDocumentMismatchException)
+    }
+
+    @Test
+    fun `a selected document without a requested element is rejected with the documents that have it`(): Unit =
+        runBlocking {
+            val documents = listOf(mdl("mdl-1", "birth_date"), mdl("mdl-2", "family_name"))
+            val processor = IsoMdocDCAPIRequestProcessor(
+                documentManager = mockk { every { getDocuments(predicate = any()) } returns documents },
+                readerAuthPolicy = ReaderAuthPolicy.DoNotEnforce(),
+                privilegedAllowlist = "{}",
+                zkSystemRepository = null,
+            )
+
+            val processed = processor.process(dcApiRequest(signedFor = ORIGIN, selectedId = "mdl-1"))
+
+            val failure = assertIs<RequestProcessor.ProcessedRequest.Failure>(processed)
+            val error = assertIs<SelectedDocumentMismatchException>(failure.error)
+            assertEquals(
+                listOf(listOf("mdl-2")),
+                error.alternatives?.presentmentSelections?.map { selection ->
+                    selection.matches.map { it.credential.document.identifier }
+                },
+            )
+        }
+
+    /** An mDL whose credential has the [elements] of the `org.iso.18013.5.1` namespace. */
+    private fun mdl(id: String, vararg elements: String): IssuedDocument {
+        val credential = mockk<KeyBoundMdocCredential> {
+            every { identifier } returns "credential-$id"
+            every { document.identifier } returns id
+            coEvery { getClaims(documentTypeRepository = null) } returns elements.map {
+                MdocClaim(
+                    displayName = it,
+                    attribute = null,
+                    docType = MDL,
+                    namespaceName = "org.iso.18013.5.1",
+                    dataElementName = it,
+                    value = Tstr("value"),
+                )
+            }
+        }
+        return mockk {
+            every { format } returns MsoMdocFormat(MDL)
+            coEvery { findCredential(now = any()) } returns credential
+        }
     }
 
     /**
@@ -178,5 +232,6 @@ class IsoMdocDCAPIRequestProcessorTest {
 
     private companion object {
         const val ORIGIN = "https://verifier.example"
+        const val MDL = "org.iso.18013.5.1.mDL"
     }
 }

@@ -55,14 +55,16 @@ import org.multipaz.util.fromBase64Url
  *
  * It delegates device-response generation to the wrapped [ProcessedDeviceRequest] and then encrypts
  * the result for the verifier. The exposed [presentmentData] is already narrowed to the selected
- * credential(s), so consent only covers what the user chose.
+ * credential(s), so consent only covers what the user chose. In
+ * [eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException.alternatives] it has all the
+ * matching credentials.
  *
  * @param processedDeviceRequest the underlying ISO 18013-5 request, which generates the signed
  *   device response.
  * @param providerGetCredentialRequest the original request, used to read the verifier's encryption
  *   key and to build the response intent.
  * @param origin the resolved verifier origin.
- * @param presentmentData the credentials offered for consent, narrowed to the user's selection.
+ * @param presentmentData the credentials offered for consent.
  * @param requester information about the verifier making the request.
  * @param trustMetadata trust information about the verifier, when available.
  * @param logger optional logger.

@@ -19,6 +19,7 @@ package eu.europa.ec.eudi.wallet.dcapi.process.openid4vp
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIException
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIProtocol
 import eu.europa.ec.eudi.wallet.dcapi.DCAPIRequest
+import eu.europa.ec.eudi.wallet.dcapi.SelectedDocumentMismatchException
 import eu.europa.ec.eudi.wallet.dcapi.internal.*
 import androidx.credentials.ExperimentalDigitalCredentialApi
 import androidx.credentials.GetDigitalCredentialOption
@@ -59,6 +60,7 @@ import kotlinx.serialization.json.jsonObject
  *
  * When the user selected documents in the credential picker, only those are offered. When they do
  * not satisfy the request, the result is a [RequestProcessor.ProcessedRequest.Failure] with a
+ * [SelectedDocumentMismatchException] when other documents satisfy it, otherwise with a
  * [DCAPIException].
  *
  * @param openId4VpConfig the wallet's OpenID4VP configuration.
@@ -143,9 +145,22 @@ class OpenId4VpDCAPIRequestProcessor(
                         val filtered = dcql.presentmentData.filterByCredentialIds(selectedIds)
                         if (filtered.useCases.isEmpty() || !dcql.presentmentData.isSatisfiedBy(selectedIds)) {
                             logger?.e(TAG, "OS-picker selection $selectedIds does not satisfy the request")
-                            return RequestProcessor.ProcessedRequest.Failure(
-                                DCAPIException("The selected document does not satisfy the request"),
-                            )
+                            val error = if (dcql.presentmentData.useCases.isEmpty()) {
+                                DCAPIException("The selected document does not satisfy the request")
+                            } else {
+                                // The request processed as when the picker selects no document.
+                                SelectedDocumentMismatchException(
+                                    alternatives = ProcessedOpenId4VpDCAPIRequest(
+                                        inner = dcql,
+                                        openId4Vp = openId4Vp,
+                                        origin = origin,
+                                        protocol = protocol,
+                                        logger = logger,
+                                        selectedDocumentIds = emptySet(),
+                                    ),
+                                )
+                            }
+                            return RequestProcessor.ProcessedRequest.Failure(error)
                         }
                         logger?.d(TAG, "Scoped DCQL presentment to picker selection: $selectedIds")
                         dcql.withPresentmentData(filtered)
