@@ -44,14 +44,16 @@ import kotlin.time.Duration
 /**
  * @param crlSource supplies the CRLs for the revocation checking, or `null` to let the platform
  * download every CRL from its distribution point; see [CrlSource]
- * @param revocationCheckTimeout the upper bound for the validation of a trust path, or `null` (the
- * default) for no bound; must be positive. With a bound, the validation runs on a worker thread, which
- * also calls [crlSource] and [errorLogger]. At most four such validations run at once, across all
- * trust stores; the others wait within their bound. When the bound is exceeded, the validation fails,
- * except under [RevocationPolicy.SoftFail] without a [crlSource], where a path that is valid without
- * revocation checking is accepted. A CRL download of the platform does not stop when the bound is
- * exceeded, and keeps its worker busy until it ends; while four workers are busy, the validations of
- * every trust store wait until their bound is exceeded.
+ * @param revocationCheckTimeout the upper bound for the validation of a trust path against the
+ * trusted certificates, with its revocation checking, or `null` (the default) for no bound; must be
+ * positive. The profile validation that follows is not bounded. With a bound, the validation runs
+ * on a worker thread, which also calls [crlSource] and may call [errorLogger]; [errorLogger] is
+ * also called on the calling thread. At most four such validations run at once, across all trust
+ * stores; the others wait within their bound. When the bound is exceeded, the validation fails,
+ * except under [RevocationPolicy.SoftFail] without a [crlSource], where a path that is valid
+ * without revocation checking is accepted. A CRL download of the platform does not stop when the
+ * bound is exceeded, and keeps its worker busy until it ends; while four workers are busy, the
+ * validations of every trust store wait until their bound is exceeded.
  */
 class ReaderTrustStoreImpl(
     private val trustedCertificates: List<X509Certificate>,

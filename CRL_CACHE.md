@@ -49,9 +49,13 @@ Other ways to create one:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `refreshInterval` | 1 hour | How long a CRL is used before it is downloaded again. Must be positive; with `Duration.INFINITE`, a CRL is downloaded again only at its `nextUpdate`. |
-| `downloadTimeout` | 5 seconds | The upper bound for one download, from connecting to reading the last byte. At least 1 millisecond and at most `Int.MAX_VALUE` milliseconds. |
+| `downloadTimeout` | 5 seconds | The upper bound for one download, from connecting to reading the last byte. With the default download, the name resolution of the host is not included. At least 1 millisecond and at most `Int.MAX_VALUE` milliseconds. |
 | `errorLogger` | `null` | Called for a failed download and for a failure of the store, with the exception. Without it, these failures are not reported. |
 | `httpClientFactory` | `null` | Only for `withEncryptedStore`: creates the Ktor client that downloads the CRLs, for example one with the app's TLS configuration. It is called once, and its client is kept for the life of the cache and never closed. Without it, the CRLs are downloaded with `HttpURLConnection`. |
+
+The default download fetches an `http://` distribution point only if the app's network security
+configuration permits cleartext traffic to its host; with `httpClientFactory`, this depends on the
+client's engine.
 
 `withEncryptedStore` keeps the CRLs in the app's cache directory. Each CRL is encrypted with a key in
 the Android Keystore, in a file whose name does not tell its distribution point; the sizes, the

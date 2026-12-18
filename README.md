@@ -953,7 +953,11 @@ val config = EudiWalletConfig {
 > To supply the CRLs instead of downloading them on every validation, for example from a cache,
 > see **Supplying CRLs** under [Reader Authentication with Trusted Lists](#reader-authentication-with-trusted-lists).
 >
-> **IMPORTANT:** Only HTTPS CRL/OCSP endpoints are supported. HTTP endpoints are not supported.
+> **IMPORTANT:** An `http://` CRL or OCSP endpoint is used only if the app's network security
+> configuration permits cleartext traffic to its host; for apps that target Android 9 (API level 28)
+> or higher, it is not permitted by default. Otherwise the CRL or the OCSP response cannot be
+> obtained, and the revocation policy decides. This applies to the platform's downloads and to the
+> default download of `CrlCache`; with `httpClientFactory`, it depends on the client's engine.
 
 #### Advanced: Manual Trust Anchor Resolution (LoTE)
 
