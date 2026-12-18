@@ -16,7 +16,7 @@ Each policy maps to specific [java.security.cert.PKIXRevocationChecker.Option](h
 | | |
 |---|---|
 | [Disabled](-disabled/index.md) | [release]<br>[Disabled](-disabled/index.md)<br>Disables revocation checking entirely. |
-| [SoftFail](-soft-fail/index.md) | [release]<br>[SoftFail](-soft-fail/index.md)<br>Enables revocation checking with CRL only, no OCSP fallback, allowing the revocation check to succeed if the CRL cannot be obtained because of a network error. A revoked certificate is still rejected. |
+| [SoftFail](-soft-fail/index.md) | [release]<br>[SoftFail](-soft-fail/index.md)<br>Enables revocation checking with CRL only, no OCSP fallback, allowing the revocation check to succeed if the CRL cannot be obtained because of a network error. A revoked certificate is still rejected. With a CRL source ([EudiWalletConfig.configureCrlSource](../../eu.europa.ec.eudi.wallet/-eudi-wallet-config/configure-crl-source.md)), only a missing CRL of the signer is tolerated, and a CA certificate without a CRL is rejected. |
 | [CRLPriority](-c-r-l-priority/index.md) | [release]<br>[CRLPriority](-c-r-l-priority/index.md)<br>Enables revocation checking with CRL primary, OCSP fallback. **(Default)** |
 | [CRLOnly](-c-r-l-only/index.md) | [release]<br>[CRLOnly](-c-r-l-only/index.md)<br>Enables revocation checking with CRL only, no OCSP fallback. |
 | [OCSPPriority](-o-c-s-p-priority/index.md) | [release]<br>[OCSPPriority](-o-c-s-p-priority/index.md)<br>Enables revocation checking with OCSP primary, CRL fallback. Java's default behavior. |
