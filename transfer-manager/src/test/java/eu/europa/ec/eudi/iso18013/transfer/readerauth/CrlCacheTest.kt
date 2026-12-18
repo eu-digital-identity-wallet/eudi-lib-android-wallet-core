@@ -389,6 +389,40 @@ class CrlCacheTest {
         assertEquals(listOf(crl), slow)
     }
 
+    @Test
+    fun `a CRL loaded from the store does not hide a newer one kept by another validation during the load`() {
+        val slowLoading = CountDownLatch(1)
+        val newerKept = CountDownLatch(1)
+        val kept = CrlStore.StoredCrl(older, now - 59.minutes.toJavaDuration())
+        val store = object : CrlStore {
+            override fun load(uri: URI): CrlStore.StoredCrl {
+                if (Thread.currentThread().name == "slow") {
+                    slowLoading.countDown()
+                    assertTrue(newerKept.await(10, TimeUnit.SECONDS))
+                }
+                return kept
+            }
+
+            override fun save(uri: URI, stored: CrlStore.StoredCrl) = Unit
+        }
+        val cache = CrlCache(store = store, clock = { now }, fetch = {
+            if (Thread.currentThread().name == "slow") throw IOException("offline") else crl
+        })
+        var slowResult: List<X509CRL>? = null
+        val slow = thread(name = "slow") { slowResult = cache.crlsFor() }
+        assertTrue(slowLoading.await(10, TimeUnit.SECONDS))
+        after(2.minutes)
+        val otherResult = try {
+            cache.crlsFor()
+        } finally {
+            newerKept.countDown()
+        }
+        slow.join(10_000)
+
+        assertEquals(listOf(crl), otherResult)
+        assertEquals(listOf(crl), slowResult)
+    }
+
     // The store
 
     @Test
