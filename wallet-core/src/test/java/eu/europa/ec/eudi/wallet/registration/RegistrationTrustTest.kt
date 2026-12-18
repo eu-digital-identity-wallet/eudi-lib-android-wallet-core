@@ -20,6 +20,7 @@ import android.util.Log
 import eu.europa.ec.eudi.etsi1196x2.consultation.CertificationChainValidation
 import eu.europa.ec.eudi.etsi1196x2.consultation.IsChainTrustedForEUDIW
 import eu.europa.ec.eudi.etsi1196x2.consultation.VerificationContext
+import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlSource
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.RevocationPolicy
 import eu.europa.ec.eudi.etsi1196x2.consultation.AttestationIdentifierPredicate
 import eu.europa.ec.eudi.wallet.EudiWalletConfig
@@ -37,6 +38,7 @@ import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -50,7 +52,9 @@ import java.security.cert.TrustAnchor
 import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
 import java.time.Instant
+import java.util.Collections
 import java.util.Date
+import kotlin.time.Duration.Companion.seconds
 
 class RegistrationTrustTest {
 
@@ -93,6 +97,8 @@ class RegistrationTrustTest {
             trustedCertificates = listOf(ca),
             revocationPolicy = RevocationPolicy.NoCheck,
             etsiSource = etsiSource,
+            crlSource = null,
+            revocationCheckTimeout = null,
         )
 
         assertTrue(certificateTrust!!.isTrusted(listOf(signer)))
@@ -123,6 +129,8 @@ class RegistrationTrustTest {
             statusListTrustedCertificates = listOf(ca),
             revocationPolicy = RevocationPolicy.NoCheck,
             etsiSource = etsiSource,
+            crlSource = null,
+            revocationCheckTimeout = null,
         )
 
         assertTrue(statusTrust!!.isTrusted(listOf(signer)))
@@ -163,6 +171,43 @@ class RegistrationTrustTest {
                 assertFalse(trust.certificateTrust!!.isTrusted(listOf(signer)))
                 assertFalse(trust.statusTrust!!.isTrusted(listOf(signer)))
             }
+        } finally {
+            unmockkStatic(Log::class)
+        }
+    }
+
+    @Test
+    fun `each registration trust is bounded by its own revocation check timeout`() = runTest {
+        // with a bound, the validation runs on the worker thread of ReaderTrustStoreImpl, where the CRL
+        // source is called
+        mockkStatic(Log::class)
+        try {
+            every { Log.d(any(), any(), any()) } returns 0
+            val threads = Collections.synchronizedList(mutableListOf<String>())
+            val source = CrlSource { _, _, _ -> threads += Thread.currentThread().name; emptyList() }
+            // whether each of the four signer chains, relying party first, is validated on the worker thread
+            suspend fun boundedValidations(config: EudiWalletConfig): List<Boolean> {
+                threads.clear()
+                for (trust in listOf(RegistrationTrust.forRelyingParty(config, null), RegistrationTrust.forIssuer(config, null))) {
+                    trust.certificateTrust!!.isTrusted(listOf(signer))
+                    trust.statusTrust!!.isTrusted(listOf(signer))
+                }
+                return threads.map { it == "ReaderTrustStore-validation" }
+            }
+
+            val relyingPartyBounded = EudiWalletConfig {
+                configureCrlSource(source)
+                configureWrpRegistrationTrust(listOf(ca), revocationCheckTimeout = 10.seconds)
+                configureIssuerRegistrationTrust(listOf(ca))
+            }
+            val issuerBounded = EudiWalletConfig {
+                configureCrlSource(source)
+                configureWrpRegistrationTrust(listOf(ca))
+                configureIssuerRegistrationTrust(listOf(ca), revocationCheckTimeout = 10.seconds)
+            }
+
+            assertEquals(listOf(true, true, false, false), boundedValidations(relyingPartyBounded))
+            assertEquals(listOf(false, false, true, true), boundedValidations(issuerBounded))
         } finally {
             unmockkStatic(Log::class)
         }

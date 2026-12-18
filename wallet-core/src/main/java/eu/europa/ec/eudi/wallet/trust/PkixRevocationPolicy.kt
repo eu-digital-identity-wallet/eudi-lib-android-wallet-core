@@ -22,7 +22,9 @@ package eu.europa.ec.eudi.wallet.trust
  * that control how CRL and OCSP revocation data is fetched and validated during
  * certificate chain verification.
  *
- * **IMPORTANT**: Only HTTPS CRL/OCSP endpoints are supported. HTTP endpoints are not supported.
+ * **IMPORTANT**: The platform uses an `http://` CRL or OCSP endpoint only if the app's network
+ * security configuration permits cleartext traffic to its host; for apps that target Android 9 (API
+ * level 28) or higher, it is not permitted by default.
  */
 enum class PkixRevocationPolicy {
     /**
@@ -35,9 +37,12 @@ enum class PkixRevocationPolicy {
     /**
      * Enables revocation checking with CRL only, no OCSP fallback, allowing the revocation
      * check to succeed if the CRL cannot be obtained because of a network error.
-     * A revoked certificate is still rejected.
+     * A revoked certificate is still rejected. With a CRL source
+     * ([EudiWalletConfig.configureCrlSource][eu.europa.ec.eudi.wallet.EudiWalletConfig.configureCrlSource]),
+     * only a missing CRL of the signer is tolerated, and a CA certificate without a CRL is rejected.
      *
-     * Maps to: `PKIXRevocationChecker.Option.PREFER_CRLS + NO_FALLBACK + SOFT_FAIL`
+     * Maps to: `PKIXRevocationChecker.Option.PREFER_CRLS + NO_FALLBACK + SOFT_FAIL`; with a CRL source,
+     * `PREFER_CRLS + NO_FALLBACK`.
      */
     SoftFail,
 

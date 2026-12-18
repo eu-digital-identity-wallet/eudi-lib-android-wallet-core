@@ -163,7 +163,7 @@ file.
 
 ```groovy
 dependencies {
-    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:1.0.1-SNAPSHOT"
+    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:1.1.0"
     // required when using the built-in AndroidKeystoreSecureArea implementation provided by the library
     // for user authentication with biometrics
     implementation "androidx.biometric:biometric-ktx:1.2.0-alpha05"
@@ -854,7 +854,7 @@ version in `gradle/libs.versions.toml`):
 
 ```groovy
 dependencies {
-    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:1.0.1-SNAPSHOT"
+    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:1.1.0"
     // Required explicitly — Uri type is not transitive from wallet-core
     implementation "eu.europa.ec.eudi:etsi-119602-consultation:0.5.1-alpha.1"
 }
@@ -950,7 +950,14 @@ val config = EudiWalletConfig {
 > - **`PkixRevocationPolicy.Disabled`** — No revocation checking.
 >   Equivalent to deprecated `relaxPkixRevocation()`.
 >
-> **IMPORTANT:** Only HTTPS CRL/OCSP endpoints are supported. HTTP endpoints are not supported.
+> To supply the CRLs instead of downloading them on every validation, for example from a cache,
+> see **Supplying CRLs** under [Reader Authentication with Trusted Lists](#reader-authentication-with-trusted-lists).
+>
+> **IMPORTANT:** An `http://` CRL or OCSP endpoint is used only if the app's network security
+> configuration permits cleartext traffic to its host; for apps that target Android 9 (API level 28)
+> or higher, it is not permitted by default. Otherwise the CRL or the OCSP response cannot be
+> obtained, and the revocation policy decides. This applies to the platform's downloads and to the
+> default download of `CrlCache`; with `httpClientFactory`, it depends on the client's engine.
 
 #### Advanced: Manual Trust Anchor Resolution (LoTE)
 
@@ -1353,6 +1360,40 @@ The available revocation policies are:
 > `configureEtsiTrust`), revocation checking is controlled by `pkixRevocationPolicy()` inside
 > the `configureEtsiTrust` block instead. See [Trusted Lists](#trusted-lists) for details on
 > `PkixRevocationPolicy` options.
+
+**Bounding the validation time**: by default, the validation against trusted certificates is not
+bounded in time. `revocationCheckTimeout`, next to the revocation policy in
+`configureReaderAuthentication` and as a parameter of `configureWrpRegistrationTrust` and
+`configureIssuerRegistrationTrust`, bounds each validation of that trust store. At most four such
+validations run at once, across all trust stores; the others wait within their bound. When the bound
+is exceeded, the validation fails, except under `RevocationPolicy.SoftFail` without a `CrlSource`:
+there, the path is validated without revocation checking and, if valid, accepted, logged at debug
+level. It does not apply to `configureEtsiTrust`.
+
+```kotlin
+val config = EudiWalletConfig {
+    configureReaderAuthentication {
+        trustedCertificates(trustedCert1, trustedCert2)
+        revocationPolicy(RevocationPolicy.SoftFail)
+        revocationCheckTimeout(10.seconds)
+    }
+    configureWrpRegistrationTrust(registrarCertificates, revocationCheckTimeout = 10.seconds)
+}
+```
+
+**Supplying CRLs**: by default, the platform downloads the CRLs from the certificates' distribution
+points on every validation. With `configureCrlSource`, the CRLs are supplied by a `CrlSource`: the
+library's `CrlCache`, which downloads them and keeps them, or the app's own. The platform's
+revocation checker still verifies each supplied CRL. Without a source, nothing changes.
+
+```kotlin
+val config = EudiWalletConfig {
+    configureCrlSource(CrlCache.withEncryptedStore(context, httpClientFactory = httpClientFactory))
+}
+```
+
+[CRL_CACHE.md](CRL_CACHE.md) describes how a validation uses the supplied CRLs under each revocation
+policy, how the cache works, with an example, and what an app's own `CrlSource` must do.
 
 For advanced use cases requiring a specific verification context, create an
 `EtsiReaderTrustStore` explicitly and pass it as a custom trust source:

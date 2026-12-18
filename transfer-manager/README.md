@@ -59,7 +59,7 @@ file.
 
 ```groovy
 dependencies {
-    implementation "eu.europa.ec.eudi:eudi-lib-android-iso18013-data-transfer:1.0.1-SNAPSHOT"
+    implementation "eu.europa.ec.eudi:eudi-lib-android-iso18013-data-transfer:1.1.0"
 }
 ```
 
@@ -537,6 +537,53 @@ val readerTrustStore = ReaderTrustStore.getDefault(
 val readerTrustStore = ReaderTrustStore.getDefault(
     trustedCertificates = trustedCertificates,
     revocationPolicy = RevocationPolicy.SoftFail
+)
+```
+
+To supply the CRLs instead of downloading them on every validation, for example from a cache,
+create `ReaderTrustStoreImpl` with a `CrlSource`. A missing CRL is then not downloaded: under
+`HardFail` the path is rejected, and under `SoftFail` it is accepted only when the signer is the only
+certificate without a CRL and no supplied CRL of its issuer lists it as revoked. See
+`validateCertificationPath` for the details.
+
+```kotlin
+val readerTrustStore = ReaderTrustStoreImpl(
+    trustedCertificates = trustedCertificates,
+    profileValidation = ProfileValidation.DEFAULT,
+    revocationPolicy = RevocationPolicy.HardFail,
+    crlSource = CrlSource { certificationPath, trustAnchor, trustedCertificates ->
+        // The app's own CRLs for the path, for example from its own cache
+        appCrlsFor(certificationPath)
+    },
+)
+```
+
+The library's `CrlCache` is a `CrlSource` that downloads the CRLs from the certificates' distribution
+points and keeps them, in memory or in a `CrlStore`. It serves only the CRLs that the platform would
+use, by the same rules as `validateCertificationPath`. See `CrlCache` for the details.
+
+```kotlin
+val readerTrustStore = ReaderTrustStoreImpl(
+    trustedCertificates = trustedCertificates,
+    profileValidation = ProfileValidation.DEFAULT,
+    revocationPolicy = RevocationPolicy.HardFail,
+    crlSource = CrlCache(),
+)
+```
+
+To bound the time of a validation, pass `revocationCheckTimeout`. The validation then runs on a
+worker thread; at most four validations run at once, across all trust stores, and the others wait
+within their bound. When the bound is exceeded, it fails, except under `SoftFail` without a
+`CrlSource`, where a path that is valid without revocation checking is accepted as with an
+unavailable CRL. See `ReaderTrustStoreImpl` for the details.
+
+```kotlin
+val readerTrustStore = ReaderTrustStoreImpl(
+    trustedCertificates = trustedCertificates,
+    profileValidation = ProfileValidation.DEFAULT,
+    revocationPolicy = RevocationPolicy.SoftFail,
+    crlSource = null,
+    revocationCheckTimeout = 10.seconds,
 )
 ```
 

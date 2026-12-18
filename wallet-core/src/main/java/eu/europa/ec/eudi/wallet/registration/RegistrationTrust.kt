@@ -87,13 +87,17 @@ internal data class RegistrationTrust(
                 trustedCertificates = config.wrpRegistrationTrustedCertificates,
                 revocationPolicy = config.wrpRegistrationRevocationPolicy,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.wrpRegistrationRevocationCheckTimeout,
             ),
             statusTrust = registrationStatusTrust(
                 statusListTrustedCertificates = config.wrpRegistrationStatusListTrustedCertificates,
                 revocationPolicy = config.wrpRegistrationRevocationPolicy,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.wrpRegistrationRevocationCheckTimeout,
             ),
         )
 
@@ -110,13 +114,17 @@ internal data class RegistrationTrust(
                 trustedCertificates = config.issuerRegistrationTrustedCertificates,
                 revocationPolicy = config.issuerRegistrationRevocationPolicy,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.issuerRegistrationRevocationCheckTimeout,
             ),
             statusTrust = registrationStatusTrust(
                 statusListTrustedCertificates = config.issuerRegistrationStatusListTrustedCertificates,
                 revocationPolicy = config.issuerRegistrationRevocationPolicy,
                 etsiSource = etsiSource,
-                logger = logger
+                logger = logger,
+                crlSource = config.crlSource,
+                revocationCheckTimeout = config.issuerRegistrationRevocationCheckTimeout,
             ),
         )
     }

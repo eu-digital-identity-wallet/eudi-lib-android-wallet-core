@@ -21,6 +21,7 @@ import android.content.Context
 import androidx.annotation.RawRes
 import eu.europa.ec.eudi.iso18013.transfer.engagement.NfcEngagementService
 import eu.europa.ec.eudi.etsi1196x2.consultation.IsChainTrustedForEUDIW
+import eu.europa.ec.eudi.iso18013.transfer.readerauth.CrlSource
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.ReaderTrustStore
 import eu.europa.ec.eudi.iso18013.transfer.readerauth.RevocationPolicy
 import eu.europa.ec.eudi.iso18013.transfer.response.ReaderAuthPolicy
@@ -665,6 +666,40 @@ class EudiWalletConfig {
         private set
 
     /**
+     * Supplies the CRLs for the revocation checking, for example from a cache, so that they are not
+     * downloaded from the distribution points for every validation, or `null` (the default) to let the
+     * platform download every CRL. See [CrlSource] and
+     * [eu.europa.ec.eudi.iso18013.transfer.readerauth.validateCertificationPath] for what happens when a
+     * certificate has no supplied CRL.
+     *
+     * This applies to the trust stores built from trusted certificates: reader authentication
+     * ([configureReaderAuthentication] with `trustedCertificates`) and the registration certificate and
+     * status list signers ([configureWrpRegistrationTrust], [configureIssuerRegistrationTrust]). It also
+     * applies to the PKIX validation of [configureEtsiTrust], as its `pkixRevocationPolicy` says:
+     * - `CRLOnly` and `SoftFail`: as for the trust stores, with [RevocationPolicy.HardFail] and
+     *   [RevocationPolicy.SoftFail].
+     * - `CRLPriority` and `OCSPPriority`: the supplied CRLs are added, and what is not found in them is
+     *   downloaded or asked from OCSP as without a source; with `OCSPPriority`, OCSP is asked first.
+     * - `Disabled`: the source is not called.
+     *
+     * It does not apply to a custom [ReaderTrustStore] or to a trust source that the application builds.
+     *
+     * @see configureCrlSource
+     */
+    var crlSource: CrlSource? = null
+        private set
+
+    /**
+     * Configure [crlSource].
+     *
+     * @param crlSource the source of CRLs, or `null` to let the platform download every CRL
+     * @return the [EudiWalletConfig] instance
+     */
+    fun configureCrlSource(crlSource: CrlSource?) = apply {
+        this.crlSource = crlSource
+    }
+
+    /**
      * The policy for handling the relying party's registration certificate during presentation
      * requests.
      *
@@ -737,6 +772,9 @@ class EudiWalletConfig {
     internal var wrpRegistrationRevocationPolicy: RevocationPolicy = RevocationPolicy.HardFail
         private set
 
+    internal var wrpRegistrationRevocationCheckTimeout: Duration? = null
+        private set
+
     /**
      * Configure the trust anchors — the certificate authority certificates of the registration
      * certificate providers — for relying party registration certificates and for the status lists
@@ -754,18 +792,51 @@ class EudiWalletConfig {
      * @param revocationPolicy the certificate revocation checking policy (default [RevocationPolicy.HardFail])
      * @return the [EudiWalletConfig] instance
      * @throws IllegalArgumentException if [trustedCertificates] or [trustedStatusListCertificates] is empty
+     * @see configureWrpRegistrationTrust the overload with an upper bound for each validation
      */
     @JvmOverloads
     fun configureWrpRegistrationTrust(
         trustedCertificates: List<X509Certificate>,
         trustedStatusListCertificates: List<X509Certificate> = trustedCertificates,
         revocationPolicy: RevocationPolicy = RevocationPolicy.HardFail,
+    ) = configureWrpRegistrationTrust(
+        trustedCertificates,
+        trustedStatusListCertificates,
+        revocationPolicy,
+        revocationCheckTimeout = null,
+    )
+
+    /**
+     * Configure the trust anchors for relying party registration certificates and for their status
+     * lists, as the overload without `revocationCheckTimeout`, with an upper bound for each validation of
+     * the registration certificate signer chain and of the status list signer chain. When it is
+     * exceeded, the validation fails, except under [RevocationPolicy.SoftFail] without a [crlSource],
+     * where a chain that is valid without revocation checking is accepted.
+     *
+     * @param trustedCertificates the trust anchors for the registration certificate signer chain
+     * @param trustedStatusListCertificates the trust anchors for the status list signer chain; defaults to
+     * [trustedCertificates]
+     * @param revocationPolicy the certificate revocation checking policy (default [RevocationPolicy.HardFail])
+     * @param revocationCheckTimeout the upper bound, or `null` for no bound
+     * @return the [EudiWalletConfig] instance
+     * @throws IllegalArgumentException if [trustedCertificates] or [trustedStatusListCertificates] is
+     * empty, or if [revocationCheckTimeout] is not positive
+     */
+    fun configureWrpRegistrationTrust(
+        trustedCertificates: List<X509Certificate>,
+        trustedStatusListCertificates: List<X509Certificate> = trustedCertificates,
+        revocationPolicy: RevocationPolicy = RevocationPolicy.HardFail,
+        revocationCheckTimeout: Duration?,
     ) = apply {
         require(trustedCertificates.isNotEmpty()) { "trustedCertificates must not be empty" }
         require(trustedStatusListCertificates.isNotEmpty()) { "trustedStatusListCertificates must not be empty" }
+        require(revocationCheckTimeout == null || revocationCheckTimeout.isPositive()) {
+            "revocationCheckTimeout must be positive"
+        }
         this.wrpRegistrationTrustedCertificates = trustedCertificates
         this.wrpRegistrationStatusListTrustedCertificates = trustedStatusListCertificates
         this.wrpRegistrationRevocationPolicy = revocationPolicy
+        this.wrpRegistrationRevocationCheckTimeout = revocationCheckTimeout
     }
 
     /**
@@ -829,6 +900,9 @@ class EudiWalletConfig {
     internal var issuerRegistrationRevocationPolicy: RevocationPolicy = RevocationPolicy.HardFail
         private set
 
+    internal var issuerRegistrationRevocationCheckTimeout: Duration? = null
+        private set
+
     /**
      * Configure the trust anchors — the certificate authority certificates of the registration
      * certificate providers — for credential issuer registration certificates and for the status lists
@@ -850,18 +924,51 @@ class EudiWalletConfig {
      * @param revocationPolicy the certificate revocation checking policy (default [RevocationPolicy.HardFail])
      * @return the [EudiWalletConfig] instance
      * @throws IllegalArgumentException if [trustedCertificates] or [trustedStatusListCertificates] is empty
+     * @see configureIssuerRegistrationTrust the overload with an upper bound for each validation
      */
     @JvmOverloads
     fun configureIssuerRegistrationTrust(
         trustedCertificates: List<X509Certificate>,
         trustedStatusListCertificates: List<X509Certificate> = trustedCertificates,
         revocationPolicy: RevocationPolicy = RevocationPolicy.HardFail,
+    ) = configureIssuerRegistrationTrust(
+        trustedCertificates,
+        trustedStatusListCertificates,
+        revocationPolicy,
+        revocationCheckTimeout = null,
+    )
+
+    /**
+     * Configure the trust anchors for credential issuer registration certificates and for their status
+     * lists, as the overload without `revocationCheckTimeout`, with an upper bound for each validation of
+     * the registration certificate signer chain and of the status list signer chain. When it is
+     * exceeded, the validation fails, except under [RevocationPolicy.SoftFail] without a [crlSource],
+     * where a chain that is valid without revocation checking is accepted.
+     *
+     * @param trustedCertificates the trust anchors for the registration certificate signer chain
+     * @param trustedStatusListCertificates the trust anchors for the status list signer chain; defaults to
+     * [trustedCertificates]
+     * @param revocationPolicy the certificate revocation checking policy (default [RevocationPolicy.HardFail])
+     * @param revocationCheckTimeout the upper bound, or `null` for no bound
+     * @return the [EudiWalletConfig] instance
+     * @throws IllegalArgumentException if [trustedCertificates] or [trustedStatusListCertificates] is
+     * empty, or if [revocationCheckTimeout] is not positive
+     */
+    fun configureIssuerRegistrationTrust(
+        trustedCertificates: List<X509Certificate>,
+        trustedStatusListCertificates: List<X509Certificate> = trustedCertificates,
+        revocationPolicy: RevocationPolicy = RevocationPolicy.HardFail,
+        revocationCheckTimeout: Duration?,
     ) = apply {
         require(trustedCertificates.isNotEmpty()) { "trustedCertificates must not be empty" }
         require(trustedStatusListCertificates.isNotEmpty()) { "trustedStatusListCertificates must not be empty" }
+        require(revocationCheckTimeout == null || revocationCheckTimeout.isPositive()) {
+            "revocationCheckTimeout must be positive"
+        }
         this.issuerRegistrationTrustedCertificates = trustedCertificates
         this.issuerRegistrationStatusListTrustedCertificates = trustedStatusListCertificates
         this.issuerRegistrationRevocationPolicy = revocationPolicy
+        this.issuerRegistrationRevocationCheckTimeout = revocationCheckTimeout
     }
 
     var userAuthenticationPolicy: KeyProtectionPolicy = KeyProtectionPolicy.Required
