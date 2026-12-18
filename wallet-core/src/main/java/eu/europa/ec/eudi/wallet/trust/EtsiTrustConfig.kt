@@ -190,8 +190,9 @@ class EtsiTrustConfigBuilder {
      * ETSI LoTE trust anchor provisioning. It applies too when a LoTE signer chains to a CA
      * certificate passed to [loteSignerTrustAnchors].
      *
-     * **IMPORTANT**: Only HTTPS CRL/OCSP endpoints are supported. HTTP endpoints are
-     * not supported.
+     * **IMPORTANT**: The platform uses an `http://` CRL or OCSP endpoint only if the app's network
+     * security configuration permits cleartext traffic to its host; for apps that target Android 9
+     * (API level 28) or higher, it is not permitted by default.
      *
      * Available policies:
      * - [PkixRevocationPolicy.Disabled] - No revocation checking

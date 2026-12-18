@@ -53,8 +53,8 @@ import kotlin.time.toKotlinDuration
  * @param refreshInterval how long a CRL is used before it is downloaded again; must be positive. With
  * [Duration.INFINITE], a CRL is downloaded again only at its `nextUpdate`. A longer interval delays
  * seeing a revocation.
- * @param downloadTimeout the upper bound for one download of the default [fetch], from 1 millisecond
- * to `Int.MAX_VALUE` milliseconds
+ * @param downloadTimeout the upper bound for one download of the default [fetch], without the name
+ * resolution of the host, from 1 millisecond to `Int.MAX_VALUE` milliseconds
  * @param errorLogger called for a failed download and for a failure of [store], with the exception;
  * `null` reports nothing
  * @param clock the current time
