@@ -142,7 +142,7 @@ class CrlCache(
     }
 
     private fun stored(uri: URI): CrlStore.StoredCrl? = entries[uri] ?: store?.let { crlStore ->
-        storeCall { crlStore.load(uri) }?.also { entries.putIfAbsent(uri, it) }
+        storeCall { crlStore.load(uri) }?.let { entries.putIfAbsent(uri, it) ?: it }
     }
 
     /** The result of [call] to the store, or `null` when it fails; an interruption is thrown. */
