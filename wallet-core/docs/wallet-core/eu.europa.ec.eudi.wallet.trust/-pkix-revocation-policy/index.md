@@ -9,7 +9,7 @@ Defines the PKIX revocation checking policy for ETSI LoTE certificate chain vali
 
 Each policy maps to specific [java.security.cert.PKIXRevocationChecker.Option](https://developer.android.com/reference/kotlin/java/security/cert/PKIXRevocationChecker.Option.html) flags that control how CRL and OCSP revocation data is fetched and validated during certificate chain verification.
 
-**IMPORTANT**: Only HTTPS CRL/OCSP endpoints are supported. HTTP endpoints are not supported.
+**IMPORTANT**: The platform uses an `http://` CRL or OCSP endpoint only if the app's network security configuration permits cleartext traffic to its host; for apps that target Android 9 (API level 28) or higher, it is not permitted by default.
 
 ## Entries
 
