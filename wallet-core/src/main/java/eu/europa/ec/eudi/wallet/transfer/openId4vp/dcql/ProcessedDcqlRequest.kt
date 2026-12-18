@@ -57,10 +57,6 @@ import org.multipaz.trustmanagement.TrustMetadata
  *   [eu.europa.ec.eudi.wallet.document.IssuedDocument].
  * @property msoMdocNonce nonce used for both MSO mdoc handover binding and JARM
  *   encryption.
- * @property multipleByQueryId the `multiple` flag for each query. Drives
- *   [presentmentSelections]: when `multiple = false`, each candidate credential becomes
- *   its own choice; when `multiple = true`, all candidates of the query are grouped into
- *   one choice.
  * @param wrpRegistration the relying party's registration information resolved for
  *   this request, or null when none was available. Exposed uniformly through
  *   [RequestProcessor.ProcessedRequest.Success.wrpRegistration].
@@ -73,7 +69,6 @@ class ProcessedDcqlRequest(
     trustMetadata: TrustMetadata?,
     val msoMdocNonce: String,
     private val readerAuthPolicy: ReaderAuthPolicy,
-    private val multipleByQueryId: Map<QueryId, Boolean> = emptyMap(),
     wrpRegistration: RegistrationCertificateResult? = null
 ) : RequestProcessor.ProcessedRequest.Success(
     presentmentData = presentmentData,
@@ -83,18 +78,49 @@ class ProcessedDcqlRequest(
 ) {
 
     /**
+     * Creates the request; [multipleByQueryId] is not used.
+     *
+     * @param multipleByQueryId not used: the `multiple` flag of a query is
+     *   `credentialQuery.multiple` of the [PresentmentCredentialMatchSourceOpenID4VP] of its matches.
+     */
+    @Deprecated(
+        message = "multipleByQueryId is not used: the multiple flag of a query is " +
+            "credentialQuery.multiple of the source of its matches.",
+        replaceWith = ReplaceWith(
+            "ProcessedDcqlRequest(resolvedRequestObject, documentManager, presentmentData, requester, " +
+                "trustMetadata, msoMdocNonce, readerAuthPolicy, wrpRegistration)",
+        ),
+    )
+    @Suppress("UNUSED_PARAMETER")
+    constructor(
+        resolvedRequestObject: ResolvedRequestObject,
+        documentManager: DocumentManager,
+        presentmentData: PresentmentData,
+        requester: Requester,
+        trustMetadata: TrustMetadata?,
+        msoMdocNonce: String,
+        readerAuthPolicy: ReaderAuthPolicy,
+        multipleByQueryId: Map<QueryId, Boolean>,
+        wrpRegistration: RegistrationCertificateResult? = null,
+    ) : this(
+        resolvedRequestObject = resolvedRequestObject,
+        documentManager = documentManager,
+        presentmentData = presentmentData,
+        requester = requester,
+        trustMetadata = trustMetadata,
+        msoMdocNonce = msoMdocNonce,
+        readerAuthPolicy = readerAuthPolicy,
+        wrpRegistration = wrpRegistration,
+    )
+
+    /**
      * The choices the user can pick from. For a query with `multiple = false` (the
      * default), each candidate credential becomes its own choice; for `multiple = true`,
      * all candidates of the query are grouped into one choice. The flag of a match's query is
-     * `credentialQuery.multiple` of its [PresentmentCredentialMatchSourceOpenID4VP]. Falls back
-     * to the default behaviour when no per-query flags were supplied.
+     * `credentialQuery.multiple` of its [PresentmentCredentialMatchSourceOpenID4VP].
      */
     override val presentmentSelections: List<PresentmentSelection> by lazy {
-        if (multipleByQueryId.isEmpty()) {
-            super.presentmentSelections
-        } else {
-            buildMultipleAwareSelections(presentmentData, multipleByQueryId)
-        }
+        buildMultipleAwareSelections(presentmentData)
     }
 
     /**
@@ -231,8 +257,7 @@ class ProcessedDcqlRequest(
 
     /**
      * Returns a copy of this request with its presentment data replaced by [presentmentData],
-     * preserving the resolved request, document manager, requester, trust metadata, nonce,
-     * per-query `multiple` flags (so the `multiple`-aware [presentmentSelections] logic is kept) and
+     * preserving the resolved request, document manager, requester, trust metadata, nonce and
      * the resolved relying party registration. Useful for narrowing the offered credentials to a
      * previously made selection.
      */
@@ -245,7 +270,6 @@ class ProcessedDcqlRequest(
             trustMetadata = trustMetadata,
             msoMdocNonce = msoMdocNonce,
             readerAuthPolicy = readerAuthPolicy,
-            multipleByQueryId = multipleByQueryId,
             wrpRegistration = wrpRegistration as? RegistrationCertificateResult
         )
 }

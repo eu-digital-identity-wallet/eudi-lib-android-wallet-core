@@ -20,6 +20,7 @@ import eu.europa.ec.eudi.openid4vp.dcql.QueryId
 import io.mockk.every
 import io.mockk.mockk
 import org.multipaz.openid.dcql.DcqlCredentialQuery
+import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
 import org.multipaz.presentment.PresentmentCredentialMatchSourceOpenID4VP
 import org.multipaz.presentment.PresentmentData
 import org.multipaz.presentment.PresentmentUseCase
@@ -31,7 +32,7 @@ import kotlin.test.assertTrue
 
 /**
  * Tests for [buildMultipleAwareSelections]. Covers how the per-query `multiple` flag
- * shapes the list of options, the default when the flag is missing, mixed flags across
+ * shapes the list of options, a match without an OpenID4VP source, mixed flags across
  * queries, how optional and multi-option use cases are handled, options whose solutions
  * are not every combination of their matches, and a query named in several `credential_sets`.
  */
@@ -44,10 +45,7 @@ class DcqlSelectionBuilderTest {
         val mdlB = matchWithQueryId(QueryId("mdl"))
         val data = oneSetOneOption(matches = listOf(mdlA, mdlB))
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("mdl") to false),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(2, selections.size, "multiple=false should fan out per match")
         assertEquals(listOf(listOf(mdlA), listOf(mdlB)), selections.map { it.matches })
@@ -56,33 +54,27 @@ class DcqlSelectionBuilderTest {
     /** With `multiple = true`, two candidates are grouped into one option containing both. */
     @Test
     fun `multiple=true with 2 matches collapses into a single selection`() {
-        val mdlA = matchWithQueryId(QueryId("mdl"))
-        val mdlB = matchWithQueryId(QueryId("mdl"))
+        val mdlA = matchWithQueryId(QueryId("mdl"), multiple = true)
+        val mdlB = matchWithQueryId(QueryId("mdl"), multiple = true)
         val data = oneSetOneOption(matches = listOf(mdlA, mdlB))
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("mdl") to true),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(1, selections.size, "multiple=true should bundle matches into one selection")
         assertEquals(listOf(mdlA, mdlB), selections.single().matches)
     }
 
-    /** A missing entry in `multipleByQueryId` is treated as `false`. */
+    /** A match without an OpenID4VP source is treated as `multiple = false`. */
     @Test
-    fun `missing multiple flag defaults to false (fan-out)`() {
-        val mdlA = matchWithQueryId(QueryId("mdl"))
-        val mdlB = matchWithQueryId(QueryId("mdl"))
-        val data = oneSetOneOption(matches = listOf(mdlA, mdlB))
+    fun `match without an OpenID4VP source is treated as multiple=false`() {
+        val docA = matchWithoutOpenId4VpSource()
+        val docB = matchWithoutOpenId4VpSource()
+        val data = oneSetOneOption(matches = listOf(docA, docB))
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf("other-query" to true).mapKeys { (k, _) -> QueryId(k) },
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(2, selections.size)
-        assertEquals(listOf(listOf(mdlA), listOf(mdlB)), selections.map { it.matches })
+        assertEquals(listOf(listOf(docA), listOf(docB)), selections.map { it.matches })
     }
 
     /**
@@ -95,8 +87,8 @@ class DcqlSelectionBuilderTest {
     fun `mixed multiple flags combine fan-out and bundle`() {
         val pidA = matchWithQueryId(QueryId("pid"))
         val pidB = matchWithQueryId(QueryId("pid"))
-        val mdlA = matchWithQueryId(QueryId("mdl"))
-        val mdlB = matchWithQueryId(QueryId("mdl"))
+        val mdlA = matchWithQueryId(QueryId("mdl"), multiple = true)
+        val mdlB = matchWithQueryId(QueryId("mdl"), multiple = true)
         val data = PresentmentData(
             useCases = listOf(
                 singleQueryUseCase(optional = false, matches = listOf(pidA, pidB)),
@@ -104,13 +96,7 @@ class DcqlSelectionBuilderTest {
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(
-                QueryId("pid") to false,
-                QueryId("mdl") to true,
-            ),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(2, selections.size, "expected 2 variants: one per pid × one bundled mdl pair")
         val flattened = selections.map { it.matches }
@@ -121,13 +107,10 @@ class DcqlSelectionBuilderTest {
     /** `multiple = true` with a single candidate produces one option containing that match. */
     @Test
     fun `multiple=true with 1 match yields one selection of one match`() {
-        val mdlA = matchWithQueryId(QueryId("mdl"))
+        val mdlA = matchWithQueryId(QueryId("mdl"), multiple = true)
         val data = oneSetOneOption(matches = listOf(mdlA))
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("mdl") to true),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(1, selections.size)
         assertEquals(listOf(mdlA), selections.single().matches)
@@ -136,18 +119,15 @@ class DcqlSelectionBuilderTest {
     /** An optional use case with `multiple = true` produces two options: skip it, or include all its matches. */
     @Test
     fun `optional use case with multiple=true emits both skip and bundle variants`() {
-        val loyaltyA = matchWithQueryId(QueryId("loyalty"))
-        val loyaltyB = matchWithQueryId(QueryId("loyalty"))
+        val loyaltyA = matchWithQueryId(QueryId("loyalty"), multiple = true)
+        val loyaltyB = matchWithQueryId(QueryId("loyalty"), multiple = true)
         val data = PresentmentData(
             useCases = listOf(
                 singleQueryUseCase(optional = true, matches = listOf(loyaltyA, loyaltyB)),
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("loyalty") to true),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(2, selections.size)
         assertTrue(selections.any { it.matches.isEmpty() }, "expected a skip variant")
@@ -164,8 +144,8 @@ class DcqlSelectionBuilderTest {
      */
     @Test
     fun `use case with multiple options applies multiple flag inside each option`() {
-        val optionAMdlA = matchWithQueryId(QueryId("mdl"))
-        val optionAMdlB = matchWithQueryId(QueryId("mdl"))
+        val optionAMdlA = matchWithQueryId(QueryId("mdl"), multiple = true)
+        val optionAMdlB = matchWithQueryId(QueryId("mdl"), multiple = true)
         val optionBPidA = matchWithQueryId(QueryId("pid"))
         val data = PresentmentData(
             useCases = listOf(
@@ -180,13 +160,7 @@ class DcqlSelectionBuilderTest {
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(
-                QueryId("mdl") to true,
-                QueryId("pid") to false,
-            ),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(2, selections.size, "expected one variant per option")
         val flattened = selections.map { it.matches }
@@ -203,8 +177,8 @@ class DcqlSelectionBuilderTest {
     fun `option with two queries applies multiple flag per query`() {
         val pidA = matchWithQueryId(QueryId("pid"))
         val pidB = matchWithQueryId(QueryId("pid"))
-        val mdlA = matchWithQueryId(QueryId("mdl"))
-        val mdlB = matchWithQueryId(QueryId("mdl"))
+        val mdlA = matchWithQueryId(QueryId("mdl"), multiple = true)
+        val mdlB = matchWithQueryId(QueryId("mdl"), multiple = true)
         val data = PresentmentData(
             useCases = listOf(
                 PresentmentUseCase(
@@ -219,13 +193,7 @@ class DcqlSelectionBuilderTest {
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(
-                QueryId("pid") to false,
-                QueryId("mdl") to true,
-            ),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(
             listOf(listOf(pidA, mdlA, mdlB), listOf(pidB, mdlA, mdlB)),
@@ -252,10 +220,7 @@ class DcqlSelectionBuilderTest {
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("mdl") to false),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(listOf(listOf(pidA, mdlA), listOf(pidB, mdlB)), selections.map { it.matches })
     }
@@ -268,8 +233,8 @@ class DcqlSelectionBuilderTest {
     fun `multiple=true merges only solutions that share the other matches`() {
         val pidA = matchWithQueryId(QueryId("pid"))
         val pidB = matchWithQueryId(QueryId("pid"))
-        val diplomaA = matchWithQueryId(QueryId("diploma"))
-        val diplomaB = matchWithQueryId(QueryId("diploma"))
+        val diplomaA = matchWithQueryId(QueryId("diploma"), multiple = true)
+        val diplomaB = matchWithQueryId(QueryId("diploma"), multiple = true)
         val data = PresentmentData(
             useCases = listOf(
                 PresentmentUseCase(
@@ -282,10 +247,7 @@ class DcqlSelectionBuilderTest {
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("diploma") to true),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(
             listOf(listOf(pidA, diplomaA), listOf(pidB, diplomaB)),
@@ -300,7 +262,7 @@ class DcqlSelectionBuilderTest {
     @Test
     fun `solutions of different lengths in one option stay separate`() {
         val pid = matchWithQueryId(QueryId("pid"))
-        val loyalty = matchWithQueryId(QueryId("loyalty"))
+        val loyalty = matchWithQueryId(QueryId("loyalty"), multiple = true)
         val pidOnly = PresentmentUseCaseSolution(matches = listOf(pid))
         val pidAndLoyalty = PresentmentUseCaseSolution(matches = listOf(pid, loyalty))
 
@@ -309,10 +271,7 @@ class DcqlSelectionBuilderTest {
                 useCases = listOf(PresentmentUseCase(optional = false, solutions = solutions)),
             )
 
-            val selections = buildMultipleAwareSelections(
-                data = data,
-                multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("loyalty") to true),
-            )
+            val selections = buildMultipleAwareSelections(data)
 
             assertEquals(solutions.map { it.matches }, selections.map { it.matches })
         }
@@ -322,8 +281,8 @@ class DcqlSelectionBuilderTest {
     @Test
     fun `solutions with different multiple queries in one option stay separate`() {
         val pid = matchWithQueryId(QueryId("pid"))
-        val loyalty = matchWithQueryId(QueryId("loyalty"))
-        val diploma = matchWithQueryId(QueryId("diploma"))
+        val loyalty = matchWithQueryId(QueryId("loyalty"), multiple = true)
+        val diploma = matchWithQueryId(QueryId("diploma"), multiple = true)
         val data = PresentmentData(
             useCases = listOf(
                 PresentmentUseCase(
@@ -336,14 +295,7 @@ class DcqlSelectionBuilderTest {
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(
-                QueryId("pid") to false,
-                QueryId("loyalty") to true,
-                QueryId("diploma") to true,
-            ),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(listOf(listOf(pid, loyalty), listOf(pid, diploma)), selections.map { it.matches })
     }
@@ -356,10 +308,7 @@ class DcqlSelectionBuilderTest {
             useCases = List(2) { singleQueryUseCase(optional = false, matches = listOf(pid)) },
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("pid") to false),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(listOf(listOf(pid)), selections.map { it.matches })
     }
@@ -373,10 +322,7 @@ class DcqlSelectionBuilderTest {
             useCases = List(2) { singleQueryUseCase(optional = false, matches = listOf(pidA, pidB)) },
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("pid") to false),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(listOf(listOf(pidA), listOf(pidB)), selections.map { it.matches })
     }
@@ -400,10 +346,7 @@ class DcqlSelectionBuilderTest {
             ),
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("mdl") to false),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(
             listOf(listOf(pidA), listOf(pidA, mdl), listOf(pidB), listOf(pidB, mdl)),
@@ -414,16 +357,13 @@ class DcqlSelectionBuilderTest {
     /** With `multiple = true`, each credential appears once when two sets name the query. */
     @Test
     fun `multiple=true query named in two sets is grouped once`() {
-        val diplomaA = matchWithQueryId(QueryId("diploma"))
-        val diplomaB = matchWithQueryId(QueryId("diploma"))
+        val diplomaA = matchWithQueryId(QueryId("diploma"), multiple = true)
+        val diplomaB = matchWithQueryId(QueryId("diploma"), multiple = true)
         val data = PresentmentData(
             useCases = List(2) { singleQueryUseCase(optional = false, matches = listOf(diplomaA, diplomaB)) },
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("diploma") to true),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(listOf(listOf(diplomaA, diplomaB)), selections.map { it.matches })
     }
@@ -445,10 +385,7 @@ class DcqlSelectionBuilderTest {
             },
         )
 
-        val selections = buildMultipleAwareSelections(
-            data = data,
-            multipleByQueryId = mapOf(QueryId("pid") to false, QueryId("mdl") to false),
-        )
+        val selections = buildMultipleAwareSelections(data)
 
         assertEquals(listOf(listOf(pid), listOf(pid, mdl), listOf(mdl)), selections.map { it.matches })
     }
@@ -456,17 +393,24 @@ class DcqlSelectionBuilderTest {
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     /**
-     * Build a mock match whose source reports the given [QueryId]. That is the only field
-     * the function under test reads from the match, so the rest is left as a plain mock.
+     * Build a mock match whose source reports the given [QueryId] and `multiple` flag. Those
+     * are the only fields the function under test reads from the match, so the rest is left
+     * as a plain mock.
      */
-    private fun matchWithQueryId(queryId: QueryId): PresentmentCredentialMatch {
-        val credentialQuery = mockk<DcqlCredentialQuery> {
-            every { id } returns queryId.value
-        }
+    private fun matchWithQueryId(queryId: QueryId, multiple: Boolean = false): PresentmentCredentialMatch {
+        val credentialQuery = mockk<DcqlCredentialQuery>()
+        every { credentialQuery.id } returns queryId.value
+        every { credentialQuery.multiple } returns multiple
         return mockk<PresentmentCredentialMatch> {
             every { source } returns PresentmentCredentialMatchSourceOpenID4VP(credentialQuery = credentialQuery)
         }
     }
+
+    /** Build a mock match whose source is an ISO/IEC 18013-5 request, not an OpenID4VP query. */
+    private fun matchWithoutOpenId4VpSource(): PresentmentCredentialMatch =
+        mockk<PresentmentCredentialMatch> {
+            every { source } returns PresentmentCredentialMatchSourceIso18013(docRequest = mockk(relaxed = true))
+        }
 
     /** Builds the default DCQL layout: one use case for one query. */
     private fun oneSetOneOption(
