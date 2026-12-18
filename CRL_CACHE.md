@@ -119,7 +119,8 @@ For each certificate, the cache:
 - serves it without a download if it was downloaded less than `refreshInterval` ago and its
   `nextUpdate` is not reached;
 - otherwise downloads from the distribution points in turn, until one delivers a CRL that the
-  platform would use and that is not older than the kept one, and serves the newer of the two;
+  platform would use and that is not older than the kept one, and serves the newer of the two, or a
+  newer CRL that another validation kept in the meantime, if the platform would use it;
 - when no distribution point delivers one, serves the kept CRL as long as the platform would use it.
 
 A CRL older than a kept one is never served, also when the kept one is past its `nextUpdate`, for

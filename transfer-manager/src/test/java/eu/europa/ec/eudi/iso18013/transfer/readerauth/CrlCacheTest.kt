@@ -26,6 +26,9 @@ import java.security.cert.X509CRL
 import java.security.cert.X509Certificate
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -82,6 +85,38 @@ class CrlCacheTest {
 
     private fun after(duration: Duration) {
         now += duration.toJavaDuration()
+    }
+
+    /**
+     * Validates [signerWithTwo] twice at the same time: the first validation fails at [first] and waits at
+     * [mirror], which serves [older], until the second, [laterBy] after it, has kept [newer] from [first].
+     * Returns the CRLs of the first and of the second validation.
+     */
+    private fun overlappingValidations(newer: X509CRL, laterBy: Duration = Duration.ZERO): Pair<List<X509CRL>?, List<X509CRL>> {
+        val mirrorRequested = CountDownLatch(1)
+        val newerKept = CountDownLatch(1)
+        val cache = CrlCache(clock = { now }, fetch = { uri ->
+            when {
+                Thread.currentThread().name != "slow" -> newer
+                uri == first -> throw IOException("offline")
+                else -> {
+                    mirrorRequested.countDown()
+                    assertTrue(newerKept.await(10, TimeUnit.SECONDS))
+                    older
+                }
+            }
+        })
+        var slowResult: List<X509CRL>? = null
+        val slow = thread(name = "slow") { slowResult = cache.crlsFor(signerWithTwo) }
+        assertTrue(mirrorRequested.await(10, TimeUnit.SECONDS))
+        after(laterBy)
+        val otherResult = try {
+            cache.crlsFor(signerWithTwo)
+        } finally {
+            newerKept.countDown()
+        }
+        slow.join(10_000)
+        return slowResult to otherResult
     }
 
     // The distribution points
@@ -314,6 +349,23 @@ class CrlCacheTest {
 
         assertEquals(listOf(older), cache(store = store).crlsFor())
         assertEquals(older, store.crls[first]?.crl)
+    }
+
+    @Test
+    fun `a newer CRL kept by another validation during the downloads is served instead of an older one`() {
+        val (slow, other) = overlappingValidations(crl)
+
+        assertEquals(listOf(crl), other)
+        assertEquals(listOf(crl), slow)
+    }
+
+    @Test
+    fun `a newer CRL kept by another validation is not served when it is not current for this validation`() {
+        val later = pki.intermediateCrl(thisUpdate = now + 1.hours.toJavaDuration())
+        val (slow, other) = overlappingValidations(later, laterBy = 1.hours)
+
+        assertEquals(listOf(later), other)
+        assertEquals(emptyList(), slow)
     }
 
     // The store
