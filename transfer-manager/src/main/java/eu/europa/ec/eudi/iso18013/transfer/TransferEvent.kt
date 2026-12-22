@@ -52,7 +52,8 @@ sealed interface TransferEvent {
     ) : TransferEvent
 
     /**
-     * Response sent event. This event is triggered when the response is sent.
+     * Response sent event. For proximity presentations, this indicates that the response
+     * was submitted to the transport. Receipt by the verifier is unconfirmed at this point.
      */
     data object ResponseSent : TransferEvent
 

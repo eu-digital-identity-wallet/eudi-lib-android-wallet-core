@@ -201,10 +201,7 @@ class TransferManagerImpl @JvmOverloads constructor(
                 transferEventListeners.onTransferEvent(TransferEvent.Disconnected)
             },
             onSessionEnded = { deviceRetrievalHelper -> endSession(deviceRetrievalHelper) },
-            onCommunicationError = { error ->
-                Log.d(this.TAG, "onError: ${error.message}")
-                transferEventListeners.onTransferEvent(TransferEvent.Error(error))
-            },
+            onCommunicationError = ::onCommunicationError,
         ).apply { configure() }
         hasStarted = true
     }
@@ -247,12 +244,19 @@ class TransferManagerImpl @JvmOverloads constructor(
             onSessionEnded = { deviceRetrievalHelper ->
                 this@TransferManagerImpl.endSession(deviceRetrievalHelper)
             }
-            onCommunicationError = { error ->
-                Log.d(this.TAG, "onError: ${error.message}")
-                transferEventListeners.onTransferEvent(TransferEvent.Error(error))
-            }
+            onCommunicationError = this@TransferManagerImpl::onCommunicationError
         }
     }
+
+    private fun onCommunicationError(error: Throwable) {
+        Log.d(this.TAG, "onError: ${error.message}")
+        val cause = if (error.isMultipazPeerDisconnect()) PeerDisconnectedException(error) else error
+        transferEventListeners.onTransferEvent(TransferEvent.Error(cause))
+    }
+
+    private fun Throwable.isMultipazPeerDisconnect(): Boolean =
+        // Multipaz 0.101.0 reports this condition as a plain Error.
+        javaClass == Error::class.java && message == "Peer disconnected without proper session termination"
 
     /**
      * Sends the response bytes to the connected mdoc verifier and terminates the session.

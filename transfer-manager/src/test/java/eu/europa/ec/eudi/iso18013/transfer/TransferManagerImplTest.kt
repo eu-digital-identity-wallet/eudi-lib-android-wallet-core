@@ -624,6 +624,59 @@ class TransferManagerImplTest {
     }
 
     @Test
+    fun `QR peer disconnect before submission is reported as a typed error`() {
+        mockkConstructor(QrEngagement::class)
+        every { anyConstructed<QrEngagement>().configure() } just Runs
+        val manager = TransferManagerImpl(context = Context, requestProcessor = mockk())
+        val events = mutableListOf<TransferEvent>()
+        manager.addTransferEventListener { events.add(it) }
+        manager.startQrEngagement()
+        val engagement = requireNotNull(manager.qrEngagement)
+        val helper = mockk<DeviceRetrievalHelper>()
+        engagement.deviceRetrievalHelper = helper
+        engagement.onDeviceRetrievalHelperReady(helper)
+        events.clear()
+
+        val disconnect = Error("Peer disconnected without proper session termination")
+        engagement.deviceRetrievalHelperListener.onError(disconnect)
+
+        val event = assertIs<TransferEvent.Error>(events.single())
+        assertSame(disconnect, assertIs<PeerDisconnectedException>(event.error).cause)
+        assertNull(manager.deviceRetrievalHelper)
+    }
+
+    @Test
+    fun `NFC peer disconnect after submission retains an error with unknown delivery`() {
+        val manager = TransferManagerImpl(context = Context, requestProcessor = mockk())
+        val events = mutableListOf<TransferEvent>()
+        manager.addTransferEventListener { events.add(it) }
+        val service = object : NfcEngagementService() {
+            override val transferManager: TransferManager
+                get() = manager
+        }
+        manager.setupNfcEngagement(service)
+        val transcript = byteArrayOf(1)
+        val helper = mockk<DeviceRetrievalHelper>(relaxed = true) {
+            every { sessionTranscript } returns transcript
+        }
+        val connection = service.connectNfc(helper)
+        events.clear()
+
+        manager.sendResponse(DeviceResponse(byteArrayOf(1), transcript, emptyList()))
+        val disconnect = Error("Peer disconnected without proper session termination")
+        connection.onError(disconnect)
+
+        assertEquals(2, events.size)
+        val (responseSent, error) = events
+        assertSame(TransferEvent.ResponseSent, responseSent)
+        assertSame(
+            disconnect,
+            assertIs<PeerDisconnectedException>(assertIs<TransferEvent.Error>(error).error).cause
+        )
+        assertNull(manager.deviceRetrievalHelper)
+    }
+
+    @Test
     fun `an NFC session that disconnects or fails releases the presentation for a new connection`() {
         val manager = TransferManagerImpl(
             context = Context,
@@ -706,8 +759,9 @@ class TransferManagerImplTest {
         manager.qrEngagement!!.onDisconnected(true)
         verify { listener.onTransferEvent(any<TransferEvent.Disconnected>()) }
 
-        manager.qrEngagement!!.onCommunicationError(Throwable())
-        verify { listener.onTransferEvent(any<TransferEvent.Error>()) }
+        val otherError = IllegalStateException("Peer disconnected without proper session termination")
+        manager.qrEngagement!!.onCommunicationError(otherError)
+        verify { listener.onTransferEvent(TransferEvent.Error(otherError)) }
     }
 
     /**
