@@ -21,6 +21,8 @@ import eu.europa.ec.eudi.wallet.internal.crypto.AeadCipher
 import eu.europa.ec.eudi.wallet.internal.crypto.DataSealer
 import eu.europa.ec.eudi.wallet.internal.crypto.SoftwareAeadCipher
 import eu.europa.ec.eudi.wallet.testCrl
+import io.mockk.every
+import io.mockk.mockkStatic
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -35,7 +37,9 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class EncryptedCrlStoreTest {
@@ -146,6 +150,40 @@ class EncryptedCrlStoreTest {
             EncryptedCrlStore(directory, DataSealer(cipher), { macKey }).save(uri, CrlStore.StoredCrl(crl, fetchedAt))
         }
         assertEquals(crl, store().load(uri)!!.crl)
+    }
+
+    @Test
+    fun `a CRL whose time cannot be reset is not saved and the previous one is kept`() {
+        store().save(uri, CrlStore.StoredCrl(crl, fetchedAt))
+        val temporary = object : File(folder.root, "crl-new.tmp") {
+            override fun setLastModified(time: Long) = false
+        }
+
+        mockkStatic(File::class) {
+            every { File.createTempFile(any(), any(), any()) } returns temporary
+            assertFailsWith<IOException> { store().save(uri, CrlStore.StoredCrl(testCrl(), fetchedAt.plusSeconds(60))) }
+        }
+
+        assertFalse(temporary.exists())
+        val kept = store().load(uri)!!
+        assertEquals(crl, kept.crl)
+        assertEquals(fetchedAt, kept.fetchedAt)
+    }
+
+    @Test
+    fun `a temporary file that cannot be removed does not hide why the save failed`() {
+        val failure = IllegalStateException("key store busy")
+        // The key is asked for after the temporary file is written.
+        val store = EncryptedCrlStore(folder.root, DataSealer(cipher), {
+            val temporary = folder.root.listFiles()!!.single()
+            assertTrue(temporary.delete())
+            assertTrue(File(temporary, "occupied").mkdirs())
+            throw failure
+        })
+
+        val thrown = assertFailsWith<IllegalStateException> { store.save(uri, CrlStore.StoredCrl(crl, fetchedAt)) }
+        assertSame(failure, thrown)
+        assertIs<IOException>(thrown.suppressed.single())
     }
 
     private fun ByteArray.containsSubArray(part: ByteArray): Boolean =
