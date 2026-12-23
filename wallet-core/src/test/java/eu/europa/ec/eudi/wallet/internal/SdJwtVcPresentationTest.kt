@@ -24,6 +24,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -565,6 +566,45 @@ class SdJwtVcPresentationTest {
             JsonArray(listOf(JsonPrimitive("GR"), JsonPrimitive("DE"))),
             disclosed["nationalities"],
         )
+    }
+
+    /**
+     * A request for a whole array or object also presents its elements or sub-claims that are
+     * selectively disclosable themselves.
+     */
+    @Test
+    fun `request for a whole array or object presents all its contents`(): Unit = runBlocking {
+        val issuerKey = AsymmetricKey.ephemeral(Algorithm.ESP256)
+        val nationalities = """["GR","SE"]"""
+        val placeOfBirth = """{"locality":"Athens","country":"GR"}"""
+        // SdJwt.create makes every claim, array element and sub-claim selectively disclosable.
+        val sdJwt = SdJwt.create(
+            issuerKey = issuerKey,
+            kbKey = null,
+            claims = """{"nationalities":$nationalities,"place_of_birth":$placeOfBirth}""",
+            nonSdClaims = """{"iss":"https://issuer.example","vct":"urn:eudi:pid:1"}""",
+        )
+        val expected = mapOf("nationalities" to nationalities, "place_of_birth" to placeOfBirth)
+
+        for ((claimName, value) in expected) {
+            val (match, documentManager) = matchForRequest(
+                issuerCompact = sdJwt.compactSerialization,
+                requestPath = buildJsonArray { add(claimName) },
+            )
+
+            val result = verifiablePresentationForSdJwtVc(
+                resolvedRequestObject = mockk<ResolvedRequestObject>(relaxed = true),
+                match = match,
+                documentManager = documentManager,
+                keyUnlockData = null,
+            )
+
+            val disclosed = SdJwt.fromCompactSerialization(result.value).verify(issuerKey.publicKey)
+            assertEquals(
+                mapOf(claimName to Json.parseToJsonElement(value)),
+                disclosed.filterKeys { it in expected },
+            )
+        }
     }
 
     /**
