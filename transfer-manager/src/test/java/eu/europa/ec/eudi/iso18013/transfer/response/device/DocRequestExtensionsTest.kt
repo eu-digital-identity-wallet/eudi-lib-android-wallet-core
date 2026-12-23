@@ -31,6 +31,7 @@ import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.mdoc.credential.KeyBoundMdocCredential
 import org.multipaz.mdoc.credential.MdocCredential
 import org.multipaz.mdoc.request.DocRequest
+import org.multipaz.mdoc.request.DocRequestInfo
 import org.multipaz.presentment.PresentmentCredentialMatchSourceIso18013
 import org.multipaz.request.MdocRequestedClaim
 import kotlin.test.Test
@@ -262,6 +263,30 @@ class DocRequestExtensionsTest {
     }
 
     @Test
+    fun `allows multiple solutions only when uniqueDocSetRequired is false`() = runBlocking {
+        val documentManager = mockDocumentManager(
+            documents = listOf(mockMdocIssuedDocument(claims = listOf(mdocClaim("given_name")))),
+        )
+        val expected = mapOf(
+            null to false,
+            DocRequestInfo(uniqueDocSetRequired = null) to false,
+            DocRequestInfo(uniqueDocSetRequired = true) to false,
+            DocRequestInfo(uniqueDocSetRequired = false) to true,
+        )
+
+        for ((docRequestInfo, allowMultiple) in expected) {
+            val request = mockDocRequest(
+                nameSpaces = mapOf(ISO_MDL_NAMESPACE to mapOf("given_name" to false)),
+                docRequestInfo = docRequestInfo,
+            )
+
+            val useCase = assertNotNull(request.toPresentmentUseCase(documentManager))
+
+            assertEquals(allowMultiple, useCase.allowMultiple, "docRequestInfo = $docRequestInfo")
+        }
+    }
+
+    @Test
     fun `preserves intentToRetain on the generated MdocRequestedClaim`() = runBlocking {
         // The verifier signals retain=true on portrait, retain=false on given_name.
         val doc = mockMdocIssuedDocument(
@@ -354,9 +379,10 @@ class DocRequestExtensionsTest {
     private fun mockDocRequest(
         docType: String = ISO_MDL_DOC_TYPE,
         nameSpaces: Map<String, Map<String, Boolean>>,
+        docRequestInfo: DocRequestInfo? = null,
     ): DocRequest = mockk {
         every { this@mockk.docType } returns docType
         every { this@mockk.nameSpaces } returns nameSpaces
-        every { this@mockk.docRequestInfo } returns null
+        every { this@mockk.docRequestInfo } returns docRequestInfo
     }
 }

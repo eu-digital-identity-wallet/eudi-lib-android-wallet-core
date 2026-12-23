@@ -42,11 +42,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
 import org.multipaz.cbor.Cbor
 import org.multipaz.cbor.buildCborMap
+import org.multipaz.crypto.Algorithm
 import org.multipaz.crypto.Crypto
 import org.multipaz.crypto.EcCurve
 import org.multipaz.crypto.EcPublicKey
+import org.multipaz.crypto.EcSignature
 import org.multipaz.crypto.SignatureVerificationException
 import org.multipaz.document.AbstractDocumentMetadata
+import org.multipaz.mdoc.credential.KeyBoundMdocCredential
 import org.multipaz.securearea.BatchCreateKeyResult
 import org.multipaz.securearea.CreateKeySettings
 import org.multipaz.securearea.SecureArea
@@ -220,6 +223,42 @@ class DocumentManagerImplTest {
 
         assertTrue(storeDocumentResult.isFailure)
         assertContains(storeDocumentResult.exceptionOrNull()?.message.orEmpty(), "DocType in MSO")
+    }
+
+    @Test
+    @OptIn(ExperimentalStdlibApi::class)
+    fun `should use an mdoc stored with multipaz 0_101 next to a new one`() = runBlocking {
+        val oldStore = getResourceAsText("mdoc_store_multipaz_0_101.hex").hexToByteArray()
+        val upgraded = EphemeralStorage.deserialize(ByteString(oldStore))
+        val oldId = managerWithKeysIn(upgraded).getDocuments().single().id
+        val newId = managerWithKeysIn(upgraded).let { manager ->
+            val unsignedDocument = createPidDocument(manager)
+            manager.storeIssuedDocument(
+                unsignedDocument,
+                issuerProvidedCredentials(
+                    unsignedDocument = unsignedDocument,
+                    msoDocType = PID_DOC_TYPE,
+                    msoNameSpaces = pidNameSpaces("Roe"),
+                    issuedNameSpaces = pidNameSpaces("Roe"),
+                ),
+            ).getOrThrow().id
+        }
+
+        val reopened = managerWithKeysIn(EphemeralStorage.deserialize(upgraded.serialize()))
+
+        assertEquals(setOf(oldId, newId), reopened.getDocuments().map { it.id }.toSet())
+        for (id in listOf(oldId, newId)) {
+            val document = assertIs<IssuedDocument>(reopened.getDocumentById(id))
+            val credential = assertIs<KeyBoundMdocCredential>(document.getCredentials().single())
+            val message = byteArrayOf(1, 2, 3)
+            val signature = credential.secureArea.sign(credential.alias, message)
+            Crypto.checkSignature(
+                publicKey = assertIs<EcPublicKey>(credential.secureArea.getKeyInfo(credential.alias).publicKey),
+                message = message,
+                algorithm = Algorithm.ES256,
+                signature = assertIs<EcSignature>(signature),
+            )
+        }
     }
 
     /**
@@ -619,6 +658,15 @@ class DocumentManagerImplTest {
         identifier = identifier,
         storage = storage,
         secureAreaRepository = secureAreaRepository,
+    )
+
+    /** Returns a manager whose documents and keys are both in [storage]. */
+    private suspend fun managerWithKeysIn(storage: Storage) = DocumentManagerImpl(
+        identifier = "document_manager",
+        storage = storage,
+        secureAreaRepository = SecureAreaRepository.Builder()
+            .add(SoftwareSecureArea.create(storage))
+            .build(),
     )
 
     private companion object {
