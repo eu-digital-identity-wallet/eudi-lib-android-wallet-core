@@ -272,7 +272,7 @@ val config = EudiWalletConfig()
         // withResponseEncryptionConfig(EncryptionSupportConfig(...))
 
         // Configure the check of the `iss` parameter in the authorization response (RFC 9207)
-        // By default, it is checked when the authorization server advertises support for it
+        // By default, it is checked whenever it is present, and required when the authorization server advertises support
         // withAuthResponseIssChecking(AuthorizationResponseIssChecking.IfSupported) // This is the default
         // withAuthResponseIssChecking(AuthorizationResponseIssChecking.Required) // Also refuse servers without support
     }
@@ -1928,8 +1928,8 @@ val openId4VciManager = wallet.createOpenId4VciManager(customConfig)
   - Monitoring for the redirect URI callback
   - Extracting the authorization code, state and `iss` parameters from the callback
   - Returning the `AuthorizationResponse` with the extracted values. Pass `iss` on as `issuer`:
-    by default, issuance fails when the authorization server advertises
-    `authorization_response_iss_parameter_supported` and the response has no matching `iss`
+    by default, issuance fails when it does not match the authorization server, or when it is
+    missing and the authorization server advertises `authorization_response_iss_parameter_supported`
     ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207))
 - If the authorization server returns a `DPoP-Nonce` header with the authorization response, pass its value in
   `AuthorizationResponse.dpopNonce`, so that the token request uses it
