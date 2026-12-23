@@ -69,12 +69,13 @@ internal class EncryptedCrlStore(
         val temporary = File.createTempFile(TEMPORARY_PREFIX, null, directory)
         try {
             temporary.writeText(sealed)
-            temporary.setLastModified(0)
+            if (!temporary.setLastModified(0)) throw IOException("cannot reset the time of the CRL of $uri")
             if (!temporary.renameTo(fileFor(uri))) throw IOException("cannot replace the CRL of $uri")
-        } finally {
-            temporary.delete()
+        } catch (e: Throwable) {
+            if (!temporary.delete()) e.addSuppressed(IOException("cannot remove $temporary"))
+            throw e
         }
-        directory.setLastModified(0)
+        if (!directory.setLastModified(0)) throw IOException("the CRL of $uri is saved, but the time of $directory cannot be reset")
     }
 
     private fun fileFor(uri: URI): File {

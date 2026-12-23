@@ -24,6 +24,8 @@ import eu.europa.ec.eudi.wallet.testCrl
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.time.Instant
 import java.util.Base64
@@ -121,6 +123,29 @@ class EncryptedCrlStoreTest {
         assertEquals(1, folder.root.listFiles()!!.size)
         assertContentEquals(newer.encoded, store().load(uri)!!.crl.encoded)
         assertTrue(store().load(uri)!!.fetchedAt.isAfter(fetchedAt))
+    }
+
+    @Test
+    fun `a CRL that cannot be saved is reported and leaves no temporary file`() {
+        store().save(uri, CrlStore.StoredCrl(crl, fetchedAt))
+        val file = folder.root.listFiles()!!.single()
+        assertTrue(file.delete())
+        assertTrue(File(file, "occupied").mkdirs())
+
+        assertFailsWith<IOException> { store().save(uri, CrlStore.StoredCrl(crl, fetchedAt)) }
+        assertEquals(listOf(file), folder.root.listFiles()!!.toList())
+    }
+
+    @Test
+    fun `a directory whose time cannot be reset is reported and the CRL is kept`() {
+        val directory = object : File(folder.root.path) {
+            override fun setLastModified(time: Long) = false
+        }
+
+        assertFailsWith<IOException> {
+            EncryptedCrlStore(directory, DataSealer(cipher), { macKey }).save(uri, CrlStore.StoredCrl(crl, fetchedAt))
+        }
+        assertEquals(crl, store().load(uri)!!.crl)
     }
 
     private fun ByteArray.containsSubArray(part: ByteArray): Boolean =
