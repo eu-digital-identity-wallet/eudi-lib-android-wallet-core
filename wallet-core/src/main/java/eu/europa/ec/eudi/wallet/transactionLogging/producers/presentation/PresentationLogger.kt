@@ -16,6 +16,8 @@
 
 package eu.europa.ec.eudi.wallet.transactionLogging.producers.presentation
 
+import eu.europa.ec.eudi.iso18013.transfer.response.Request
+import eu.europa.ec.eudi.iso18013.transfer.response.RequestProcessor
 import eu.europa.ec.eudi.iso18013.transfer.response.Response
 import eu.europa.ec.eudi.wallet.logging.Logger
 import eu.europa.ec.eudi.wallet.presentation.PresentationManager
@@ -64,6 +66,21 @@ class PresentationLogger(
             // Sending failed right away (e.g. proximity) — log it as not completed and re-throw.
             transactionListener.logResponse(response, it)
             throw it
+        }
+    }
+
+    /**
+     * Processes the request again and records the new result in the current entry, which
+     * [TransferEvent.RequestReceived][eu.europa.ec.eudi.iso18013.transfer.TransferEvent.RequestReceived]
+     * filled from the first processing.
+     *
+     * @param request the request of the presentation in progress.
+     * @return the result of processing it again.
+     */
+    override suspend fun reprocessRequest(request: Request): RequestProcessor.ProcessedRequest {
+        val transactionIdentifier = transactionListener.currentTransactionIdentifier()
+        return delegate.reprocessRequest(request).also {
+            transactionListener.recordReprocessedRequest(transactionIdentifier, request, it)
         }
     }
 
