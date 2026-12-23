@@ -26,6 +26,7 @@ import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import kotlin.time.Instant
 import org.multipaz.document.Document as IdentityDocument
+import org.multipaz.util.Logger
 
 /**
  * The application metadata
@@ -33,6 +34,23 @@ import org.multipaz.document.Document as IdentityDocument
 internal val IdentityDocument.applicationMetadata: ApplicationMetadata
     @JvmSynthetic
     get() = metadata as ApplicationMetadata
+
+/**
+ * Sets the policy to RotatingBatch when the stored values fit both OnceOnly and RotatingBatch and a
+ * credential has been used: with OnceOnly, a credential is deleted after its use.
+ * When the credentials cannot be loaded, the policy stays OnceOnly.
+ */
+@JvmSynthetic
+internal suspend fun IdentityDocument.detectRotatingBatch() {
+    if (!applicationMetadata.canBeRotatingBatch) return
+    val hasUsedCredential = try {
+        getCertifiedCredentials().any { it.usageCount > 0 }
+    } catch (e: Exception) {
+        Logger.w("DocumentManager", "Failed to load the credentials of document $identifier", e)
+        false
+    }
+    if (hasUsedCredential) applicationMetadata.useRotatingBatch()
+}
 
 /**
  * The document format stored in application metadata
