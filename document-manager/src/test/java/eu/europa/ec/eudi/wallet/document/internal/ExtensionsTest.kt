@@ -17,11 +17,15 @@
 package eu.europa.ec.eudi.wallet.document.internal
 
 import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings
+import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings.CredentialPolicy.LimitedTime
+import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings.CredentialPolicy.OnceOnly
+import eu.europa.ec.eudi.wallet.document.CreateDocumentSettings.CredentialPolicy.RotatingBatch
 import eu.europa.ec.eudi.wallet.document.format.DocumentFormat
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.multipaz.cbor.CborMap
@@ -188,17 +192,63 @@ class ExtensionsTest {
         assertEquals(1800.seconds, batch.reissueTriggerLifetimeLeft)
     }
 
+    /** The names are stored with the documents, so they must not change. */
     @Test
-    fun `test CredentialPolicy fromDataItem falls back to RotatingBatch for unknown types`() {
-        // Create a DataItem with an unknown policy type (e.g. R8-obfuscated class name)
-        val unknownDataItem = buildCborMap {
-            put("type", "ji.a\$a\$b")
-        }
-
-        // Should fall back to RotatingBatch instead of throwing
-        val policy = CreateDocumentSettings.CredentialPolicy.fromDataItem(unknownDataItem)
-        assertIs<CreateDocumentSettings.CredentialPolicy.RotatingBatch>(policy)
+    fun `the stored type of a CredentialPolicy is a fixed name`() {
+        assertEquals("once_only", OnceOnly().toDataItem()["type"].asTstr)
+        assertEquals("limited_time", LimitedTime().toDataItem()["type"].asTstr)
+        assertEquals("rotating_batch", RotatingBatch().toDataItem()["type"].asTstr)
     }
+
+    @Test
+    fun `a CredentialPolicy stored with its class name is read as the same policy`() {
+        val prefix = "eu.europa.ec.eudi.wallet.document.CreateDocumentSettings\$CredentialPolicy\$"
+
+        assertEquals(OnceOnly(10), storedPolicy(prefix + "OnceOnly", number = 10))
+        assertEquals(LimitedTime(), storedPolicy(prefix + "LimitedTime"))
+        assertEquals(RotatingBatch(10), storedPolicy(prefix + "RotatingBatch", number = 10))
+    }
+
+    @Test
+    fun `a CredentialPolicy stored with a class name given by R8 is read from its other values`() {
+        assertEquals(OnceOnly(10, 2), storedPolicy("rl1", number = 10, triggerUnused = 2))
+        assertEquals(LimitedTime(), storedPolicy("rl1"))
+        assertEquals(LimitedTime(3600.seconds), storedPolicy("rl1", triggerLifetimeLeft = 3600))
+        assertEquals(RotatingBatch(10, 3600.seconds), storedPolicy("rl1", number = 10, triggerLifetimeLeft = 3600))
+    }
+
+    @Test
+    fun `a CredentialPolicy that can be OnceOnly or RotatingBatch is read as OnceOnly`() {
+        assertEquals(OnceOnly(10), storedPolicy("rl1", number = 10))
+    }
+
+    @Test
+    fun `only a OnceOnly with a class name given by R8 and without a trigger can be a RotatingBatch`() {
+        val prefix = "eu.europa.ec.eudi.wallet.document.CreateDocumentSettings\$CredentialPolicy\$"
+        fun canBeRotatingBatch(type: String, policy: CreateDocumentSettings.CredentialPolicy) =
+            buildCborMap { put("type", type) }.canBeRotatingBatch(policy)
+
+        assertTrue(canBeRotatingBatch("rl1", OnceOnly(10)))
+        assertTrue(canBeRotatingBatch(prefix + "d", OnceOnly(10)))
+        assertFalse(canBeRotatingBatch("rl1", OnceOnly(10, 2)))
+        assertFalse(canBeRotatingBatch("rl1", LimitedTime()))
+        assertFalse(canBeRotatingBatch(prefix + "OnceOnly", OnceOnly(10)))
+        assertFalse(canBeRotatingBatch("once_only", OnceOnly(10)))
+    }
+
+    private fun storedPolicy(
+        type: String,
+        number: Long? = null,
+        triggerUnused: Long? = null,
+        triggerLifetimeLeft: Long? = null,
+    ) = CreateDocumentSettings.CredentialPolicy.fromDataItem(
+        buildCborMap {
+            put("type", type)
+            number?.let { put("numberOfCredentials", it) }
+            triggerUnused?.let { put("reissueTriggerUnused", it) }
+            triggerLifetimeLeft?.let { put("reissueTriggerLifetimeLeft", it) }
+        }
+    )
 
     @Test
     fun `test CredentialPolicy fromDataItem throws for non-CborMap`() {

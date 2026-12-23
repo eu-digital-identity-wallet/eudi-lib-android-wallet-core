@@ -21,6 +21,9 @@ import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
 import kotlinx.io.bytestring.ByteString
+import org.multipaz.cbor.Cbor
+import org.multipaz.cbor.buildCborMap
+import org.multipaz.cbor.putCborMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -129,6 +132,29 @@ class ApplicationMetadataTest {
 
         assertEquals(testSdJwtVcFormat, metadata.format)
         assertEquals(testDocumentManagerId, metadata.documentManagerId)
+    }
+
+    /** Before 0.29.0 the policies had other names, and the number of credentials was stored outside them. */
+    @Test
+    fun `a policy stored before 0_29_0 is read with the number of credentials of the document`() {
+        fun storedPolicy(type: String) = ApplicationMetadataImpl.create(
+            ByteString(
+                Cbor.encode(
+                    buildCborMap {
+                        put("documentManagerId", testDocumentManagerId)
+                        put("format", testFormat.toDataItem())
+                        put("initialCredentialsCount", 10)
+                        putCborMap("credentialPolicy") { put("type", type) }
+                    }
+                )
+            )
+        ).credentialPolicy
+        val prefix = "eu.europa.ec.eudi.wallet.document.CreateDocumentSettings\$CredentialPolicy\$"
+
+        assertEquals(CreateDocumentSettings.CredentialPolicy.OnceOnly(10), storedPolicy(prefix + "OneTimeUse"))
+        assertEquals(CreateDocumentSettings.CredentialPolicy.RotatingBatch(10), storedPolicy(prefix + "RotateUse"))
+        // A class name given by R8
+        assertEquals(CreateDocumentSettings.CredentialPolicy.OnceOnly(10), storedPolicy("rl1"))
     }
 
     @Test

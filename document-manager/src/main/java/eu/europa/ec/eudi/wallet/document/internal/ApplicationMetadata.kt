@@ -62,6 +62,19 @@ internal interface ApplicationMetadata : AbstractDocumentMetadata {
     val credentialPolicy: CreateDocumentSettings.CredentialPolicy
 
     /**
+     * Whether [credentialPolicy] is a OnceOnly that can also be a RotatingBatch, because the stored
+     * values fit both.
+     */
+    val canBeRotatingBatch: Boolean
+
+    /**
+     * Changes [credentialPolicy] to a RotatingBatch with the same number of credentials.
+     *
+     * Note: The change does not need to be persisted. It is made again each time the document is loaded.
+     */
+    fun useRotatingBatch()
+
+    /**
      * The initial number of credentials for this document.
      * Derived from [credentialPolicy]'s [CreateDocumentSettings.CredentialPolicy.numberOfCredentials].
      */
@@ -161,6 +174,7 @@ internal class ApplicationMetadataImpl private constructor(
         get() = data.format ?: throw IllegalStateException("Document format not set")
     override val credentialPolicy: CreateDocumentSettings.CredentialPolicy
         get() = data.credentialPolicy ?: throw IllegalStateException("Credential policy not set")
+    override val canBeRotatingBatch: Boolean get() = data.canBeRotatingBatch
     override val keyAttestation: String?
         get() = data.keyAttestation
     override val issuerMetadata: IssuerMetadata? get() = data.issuerMetadata
@@ -182,6 +196,7 @@ internal class ApplicationMetadataImpl private constructor(
         val issuerProvidedData: ByteString? = null,
         val issuedAt: Instant? = null,
         val deferredRelatedData: ByteString? = null,
+        val canBeRotatingBatch: Boolean = false,
     ) {
 
         /**
@@ -220,11 +235,15 @@ internal class ApplicationMetadataImpl private constructor(
              */
             fun fromCbor(cbor: ByteString): Data {
                 val dataItem = Cbor.decode(cbor.toByteArray())
+                val credentialPolicy = CreateDocumentSettings.CredentialPolicy.fromDataItem(
+                    dataItem = dataItem["credentialPolicy"],
+                    initialCredentialsCount = dataItem.getValue("initialCredentialsCount") { it.asNumber.toInt() },
+                )
 
                 return Data(
                     format = DocumentFormat.fromDataItem(dataItem["format"]),
                     documentManagerId = dataItem["documentManagerId"].asTstr,
-                    credentialPolicy = CreateDocumentSettings.CredentialPolicy.fromDataItem(dataItem["credentialPolicy"]),
+                    credentialPolicy = credentialPolicy,
                     keyAttestation = dataItem.getValue("keyAttestation") { it.asTstr },
                     issuerMetadata = dataItem.getValue("issuerMetadata") {
                         fromJson(
@@ -234,9 +253,17 @@ internal class ApplicationMetadataImpl private constructor(
                     issuerProvidedData = dataItem.getValue("issuerProvidedData") { ByteString(it.asBstr) },
                     issuedAt = dataItem.getValue("issuedAt") { it.asDateTimeString },
                     deferredRelatedData = dataItem.getValue("deferredRelatedData") { ByteString(it.asBstr) },
+                    canBeRotatingBatch = dataItem["credentialPolicy"].canBeRotatingBatch(credentialPolicy),
                 )
             }
         }
+    }
+
+    override fun useRotatingBatch() {
+        data = data.copy(
+            credentialPolicy = CreateDocumentSettings.CredentialPolicy.RotatingBatch(initialCredentialsCount),
+            canBeRotatingBatch = false,
+        )
     }
 
     /**
