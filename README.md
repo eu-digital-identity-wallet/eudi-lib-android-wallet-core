@@ -1917,6 +1917,8 @@ val openId4VciManager = wallet.createOpenId4VciManager(customConfig)
   - Monitoring for the redirect URI callback
   - Extracting the authorization code and state parameters from the callback
   - Returning the `AuthorizationResponse` with the extracted values
+- If the authorization server returns a `DPoP-Nonce` header with the authorization response, pass its value in
+  `AuthorizationResponse.dpopNonce`, so that the token request uses it
 - Do **not** call `resumeWithAuthorization` when using a custom handler - your handler manages the complete flow
 - The `authorize` method is a suspending function that should only return when authorization is complete or has failed
 - Custom handlers enable use cases like in-app WebViews, Chrome Custom Tabs, or other custom authorization UIs
