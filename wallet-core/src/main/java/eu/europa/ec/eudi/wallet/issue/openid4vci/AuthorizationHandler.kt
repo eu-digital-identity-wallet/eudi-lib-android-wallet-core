@@ -52,7 +52,7 @@ fun interface AuthorizationHandler {
  * When present and not blank, it is used for the token request instead of the nonce obtained during the
  * authorization request. Only return a nonce issued by the authorization server whose token endpoint is used.
  */
-data class AuthorizationResponse(
+data class AuthorizationResponse @JvmOverloads constructor(
     val authorizationCode: String,
     val serverState: String,
     val dpopNonce: String? = null,
