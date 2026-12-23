@@ -16,9 +16,6 @@
 
 package eu.europa.ec.eudi.wallet.statium
 
-import COSE.Message
-import COSE.MessageTag
-import COSE.Sign1Message
 import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.statium.StatusReference
 import eu.europa.ec.eudi.statium.TokenStatusListSpec.IDX
@@ -45,6 +42,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.multipaz.cbor.Bstr
+import org.multipaz.cbor.Cbor
+import org.multipaz.cbor.Tagged
+import org.multipaz.cose.CoseSign1
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.mdoc.mso.StaticAuthDataParser
 import kotlin.test.assertIs
@@ -78,48 +79,31 @@ class MsoMdocStatusReferenceExtractorTest {
 
     @Test
     fun `parseMso correctly parses valid MSO data`() = runTest {
-        // Setup
-        val mockFormat = MsoMdocFormat(docType = "eu.europa.ec.eudi.pid.1")
-        val expectedCborMap = createMockCborMapWithoutStatus()
-        val mockCredential = mockk<SecureAreaBoundCredential> {
-            every { issuerProvidedData } returns ByteString(ByteArray(10))
-        }
-        val mockDocument = mockk<IssuedDocument> {
-            every { format } returns mockFormat
-            coEvery { findCredential() } returns mockCredential
-        }
+        val mso = createMockCborMapWithStatus("https://example.com/status", 7)
+        val document = documentWithIssuerAuth(issuerAuthWithMso(mso))
 
-        // Mock StaticAuthDataParser and related classes
-        val mockStaticAuth = mockk<StaticAuthDataParser.StaticAuthData> {
-            every { issuerAuth } returns ByteArray(5)
-        }
-
-        mockkConstructor(StaticAuthDataParser::class)
-        every { anyConstructed<StaticAuthDataParser>().parse() } returns mockStaticAuth
-
-        // Mock COSE Message
-        val mockSign1Message = mockk<Sign1Message> {
-            every { GetContent() } returns ByteArray(3)
-        }
-
-        mockkStatic(Message::class)
-        every { Message.DecodeFromBytes(any(), MessageTag.Sign1) } returns mockSign1Message
-
-        // Mock CBOR decoding
-        mockkStatic(CBORObject::class)
-        every { CBORObject.DecodeFromBytes(any()) } returnsMany listOf(
-            CBORObject.FromObject(ByteArray(2)),
-            expectedCborMap
-        )
-
-        // Execute
-        val result = statusListExtractor.parseMso(mockDocument)
-
-        // Verify
-        assertEquals(expectedCborMap, result)
+        assertEquals(mso, statusListExtractor.parseMso(document))
         verify { anyConstructed<StaticAuthDataParser>().parse() }
-        verify { Message.DecodeFromBytes(any(), MessageTag.Sign1) }
-        verify(exactly = 2) { CBORObject.DecodeFromBytes(any()) }
+    }
+
+    @Test
+    fun `parseMso accepts a tagged COSE_Sign1 issuerAuth`() = runTest {
+        val mso = createMockCborMapWithStatus("https://example.com/status", 7)
+        val tagged = Cbor.encode(Tagged(18, Cbor.decode(issuerAuthWithMso(mso))))
+        val document = documentWithIssuerAuth(tagged)
+
+        assertEquals(mso, statusListExtractor.parseMso(document))
+    }
+
+    @Test
+    fun `extractStatusReference reads the status list from a real issuerAuth`() = runTest {
+        val mso = createMockCborMapWithStatus("https://example.com/status", 7)
+        val document = documentWithIssuerAuth(issuerAuthWithMso(mso))
+
+        val statusReference = statusListExtractor.extractStatusReference(document).getOrThrow()
+
+        assertEquals("https://example.com/status", statusReference.uri)
+        assertEquals(7, statusReference.index.value)
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -156,35 +140,42 @@ class MsoMdocStatusReferenceExtractorTest {
 
     @Test(expected = Exception::class)
     fun `parseMso handles COSE Message decoding exceptions`() = runTest {
-        // Setup
-        val mockFormat = MsoMdocFormat(docType = "eu.europa.ec.eudi.pid.1")
-        val expectedCborMap = createMockCborMapWithoutStatus()
-        val mockCredential = mockk<SecureAreaBoundCredential> {
+        // issuerAuth that is not a COSE_Sign1
+        statusListExtractor.parseMso(documentWithIssuerAuth(ByteArray(5)))
+    }
+
+    /**
+     * An mso_mdoc document whose issuerAuth, as read by [StaticAuthDataParser], is [issuerAuth].
+     */
+    private fun documentWithIssuerAuth(issuerAuth: ByteArray): IssuedDocument {
+        val credential = mockk<SecureAreaBoundCredential> {
             every { issuerProvidedData } returns ByteString(ByteArray(10))
         }
-        val mockDocument = mockk<IssuedDocument> {
-            every { format } returns mockFormat
-            coEvery { findCredential() } returns mockCredential
+        val staticAuthData = mockk<StaticAuthDataParser.StaticAuthData> {
+            every { this@mockk.issuerAuth } returns issuerAuth
         }
-
-        // Mock StaticAuthDataParser
-        val mockStaticAuth = mockk<StaticAuthDataParser> {
-            every { parse().issuerAuth } returns ByteArray(5)
+        mockkConstructor(StaticAuthDataParser::class)
+        every { anyConstructed<StaticAuthDataParser>().parse() } returns staticAuthData
+        return mockk {
+            every { format } returns MsoMdocFormat(docType = "eu.europa.ec.eudi.pid.1")
+            coEvery { findCredential() } returns credential
         }
-        mockkStatic(StaticAuthDataParser::class)
-        every { StaticAuthDataParser(any()) } returns mockStaticAuth
+    }
 
-        // Mock COSE Message to throw exception
-        mockkStatic(Message::class)
-        every {
-            Message.DecodeFromBytes(
-                any(),
-                MessageTag.Sign1
-            )
-        } throws RuntimeException("COSE error")
-
-        // This should propagate the exception
-        statusListExtractor.parseMso(mockDocument)
+    /**
+     * An untagged COSE_Sign1 whose payload is the MobileSecurityObjectBytes of [mso]
+     * (ISO/IEC 18013-5 9.1.2.4). The signature is not checked by the extractor.
+     */
+    private fun issuerAuthWithMso(mso: CBORObject): ByteArray {
+        val msoBytes = Cbor.encode(Tagged(24, Bstr(mso.EncodeToBytes())))
+        return Cbor.encode(
+            CoseSign1(
+                protectedHeaders = emptyMap(),
+                unprotectedHeaders = emptyMap(),
+                signature = ByteArray(64),
+                payload = msoBytes,
+            ).toDataItem()
+        )
     }
 
     // Original tests for extractRevocationStatusData

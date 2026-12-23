@@ -23,7 +23,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 
     implementation(libs.upokecenter.cbor)
-    implementation(libs.cose.java)
 
     api(libs.eudi.lib.jvm.sdjwt.kt)
 

@@ -15,20 +15,29 @@
  */
 package eu.europa.ec.eudi.iso18013.transfer.sample
 
-import COSE.AlgorithmID.ECDSA_256
-import COSE.HeaderKeys.Algorithm
-import COSE.OneKey
-import COSE.Sign1Message
 import com.upokecenter.cbor.CBORObject
+import kotlinx.coroutines.runBlocking
+import org.bouncycastle.jce.ECNamedCurveTable
 import org.bouncycastle.jce.provider.BouncyCastleProvider
+import org.bouncycastle.jce.spec.ECPublicKeySpec
 import org.bouncycastle.util.io.pem.PemReader
+import org.multipaz.cbor.Bstr
+import org.multipaz.cbor.Cbor
+import org.multipaz.cose.Cose
+import org.multipaz.cose.toCoseLabel
+import org.multipaz.crypto.Algorithm
+import org.multipaz.crypto.AsymmetricKey
+import org.multipaz.crypto.EcCurve
+import org.multipaz.crypto.EcPrivateKey
 import org.multipaz.crypto.EcPublicKey
+import org.multipaz.crypto.toEcPrivateKey
 import org.multipaz.mdoc.mso.MobileSecurityObjectGenerator
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.security.interfaces.ECPrivateKey
 import java.security.spec.PKCS8EncodedKeySpec
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -81,9 +90,16 @@ internal val issuerCertificate: X509Certificate = PemReader(SAMPLE_ISSUER_DS.rea
             .generateCertificate(certificateBytes.inputStream())
     } as X509Certificate
 
+/** This P-256 private key as a Multipaz key, with its public key derived from it. */
 @get:JvmSynthetic
-internal val PrivateKey.oneKey
-    get() = OneKey(null, this)
+internal val PrivateKey.ecPrivateKey: EcPrivateKey
+    get() {
+        val spec = ECNamedCurveTable.getParameterSpec("secp256r1")
+        val publicPoint = spec.g.multiply((this as ECPrivateKey).s).normalize()
+        val publicKey = KeyFactory.getInstance("EC", bc)
+            .generatePublic(ECPublicKeySpec(publicPoint, spec))
+        return toEcPrivateKey(publicKey, EcCurve.P256)
+    }
 
 @OptIn(ExperimentalTime::class)
 @JvmSynthetic
@@ -123,12 +139,18 @@ internal fun calculateDigests(
 }
 
 @JvmSynthetic
-internal fun signMso(mso: ByteArray) = Sign1Message(false, true).apply {
-    protectedAttributes.Add(Algorithm.AsCBOR(), ECDSA_256.AsCBOR())
-    unprotectedAttributes.Add(33L, issuerCertificate.encoded)
-    SetContent(mso.withTag24())
-    sign(issuerPrivateKey.oneKey)
-}.EncodeToCBORObject()
+internal fun signMso(mso: ByteArray, signingKey: PrivateKey = issuerPrivateKey): CBORObject = runBlocking {
+    val issuerAuth = Cose.coseSign1Sign(
+        signingKey = AsymmetricKey.AnonymousExplicit(signingKey.ecPrivateKey, Algorithm.ES256),
+        message = mso.withTag24(),
+        includeMessageInPayload = true,
+        protectedHeaders = emptyMap(),
+        unprotectedHeaders = mapOf(
+            Cose.COSE_LABEL_X5CHAIN.toCoseLabel to Bstr(issuerCertificate.encoded)
+        ),
+    )
+    CBORObject.DecodeFromBytes(Cbor.encode(issuerAuth.toDataItem()))
+}
 
 @JvmSynthetic
 internal fun generateData(

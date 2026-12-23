@@ -32,7 +32,6 @@ dependencies {
     testImplementation(libs.mockito.kotlin)
     testImplementation(libs.robolectric)
     testImplementation(libs.upokecenter.cbor)
-    testImplementation(libs.cose.java)
 
     androidTestImplementation(libs.android.junit)
     androidTestImplementation(libs.espresso.core)

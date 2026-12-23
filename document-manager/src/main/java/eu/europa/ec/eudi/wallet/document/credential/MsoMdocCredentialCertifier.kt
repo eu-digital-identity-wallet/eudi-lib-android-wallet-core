@@ -16,14 +16,12 @@
 
 package eu.europa.ec.eudi.wallet.document.credential
 
-import COSE.Message
-import COSE.MessageTag
-import COSE.Sign1Message
 import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.wallet.document.internal.getEmbeddedCBORObject
 import kotlinx.io.bytestring.ByteString
 import org.multipaz.cbor.Cbor
 import org.multipaz.cose.Cose
+import org.multipaz.cose.CoseSign1
 import org.multipaz.cose.toCoseLabel
 import org.multipaz.credential.SecureAreaBoundCredential
 import org.multipaz.crypto.Algorithm
@@ -38,13 +36,13 @@ class MsoMdocCredentialCertifier() : CredentialCertification {
     ) {
         val data = issuedCredential.data
         val issuerSigned = CBORObject.DecodeFromBytes(data)
-        val issuerAuthBytes = issuerSigned["issuerAuth"].EncodeToBytes()
+        val issuerAuth = Cbor.decode(issuerSigned["issuerAuth"].EncodeToBytes()).asCoseSign1
 
-        verifyIssuerSignature(issuerAuthBytes)
+        verifyIssuerSignature(issuerAuth)
 
-        val issuerAuth =
-            Message.DecodeFromBytes(issuerAuthBytes, MessageTag.Sign1) as Sign1Message
-        val msoBytes = issuerAuth.GetContent().getEmbeddedCBORObject().EncodeToBytes()
+        val msoBytes = requireNotNull(issuerAuth.payload) { "No payload in issuerAuth" }
+            .getEmbeddedCBORObject()
+            .EncodeToBytes()
         // TODO: deprecated
         val mso = MobileSecurityObjectParser(msoBytes).parse()
         if (mso.deviceKey != credential.secureArea.getKeyInfo(credential.alias).publicKey) {
@@ -68,8 +66,7 @@ class MsoMdocCredentialCertifier() : CredentialCertification {
      * This checks the integrity of the MSO. Whether the document signer is trusted is decided by
      * the issuer trust evaluation of the wallet.
      */
-    private suspend fun verifyIssuerSignature(issuerAuthBytes: ByteArray) {
-        val coseSign1 = Cbor.decode(issuerAuthBytes).asCoseSign1
+    private suspend fun verifyIssuerSignature(coseSign1: CoseSign1) {
         val x5chain = requireNotNull(coseSign1.unprotectedHeaders[Cose.COSE_LABEL_X5CHAIN.toCoseLabel]) {
             "No x5chain in the unprotected header of issuerAuth"
         }.asX509CertChain

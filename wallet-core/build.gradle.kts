@@ -39,7 +39,6 @@ dependencies {
 
     implementation(libs.cbor)
     implementation(libs.upokecenter.cbor)
-    implementation(libs.cose.java)
 
     implementation(libs.ktor.client.logging)
     implementation(libs.bouncy.castle.prov)
