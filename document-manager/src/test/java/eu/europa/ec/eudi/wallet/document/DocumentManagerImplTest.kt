@@ -176,6 +176,23 @@ class DocumentManagerImplTest {
     }
 
     @Test
+    fun `should keep whether a stored document is reissuable`() = runBlocking<Unit> {
+        val sharedStorage = EphemeralStorage()
+        val manager = managerOver("owner", sharedStorage)
+        val unsignedDocument = createSdJwtVcDocument(manager)
+        val stored = manager.storeIssuedDocument(
+            unsignedDocument,
+            sdJwtVcCredentials(unsignedDocument, signingKey = issuerPrivateKey),
+        ).getOrThrow()
+        assertNull(stored.reissuable)
+
+        stored.setReissuable(true)
+
+        val reopened = managerOver("owner", sharedStorage).getDocumentById(stored.id)
+        assertEquals(true, assertIs<IssuedDocument>(reopened).reissuable)
+    }
+
+    @Test
     fun `should return failure result when the sd-jwt vc signature does not verify with the x5c certificate`() {
         val unsignedDocument = createSdJwtVcDocument()
 
@@ -317,8 +334,8 @@ class DocumentManagerImplTest {
             .generateKeyPair()
             .private
 
-    private fun createSdJwtVcDocument(): UnsignedDocument =
-        documentManager.createDocument(
+    private fun createSdJwtVcDocument(manager: DocumentManager = documentManager): UnsignedDocument =
+        manager.createDocument(
             format = SdJwtVcFormat(vct = SD_JWT_VCT),
             createSettings = CreateDocumentSettings(
                 secureAreaIdentifier = secureArea.identifier,
