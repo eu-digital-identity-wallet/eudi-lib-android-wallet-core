@@ -29,6 +29,7 @@ import com.upokecenter.cbor.CBORObject
 import eu.europa.ec.eudi.wallet.document.credential.IssuerProvidedCredential
 import eu.europa.ec.eudi.wallet.document.format.MsoMdocFormat
 import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
+import eu.europa.ec.eudi.wallet.document.internal.POLICY_TYPE_ROTATING_BATCH
 import eu.europa.ec.eudi.wallet.document.sample.generateData
 import eu.europa.ec.eudi.wallet.document.sample.generateMso
 import eu.europa.ec.eudi.wallet.document.sample.issuerCertificate
@@ -259,6 +260,97 @@ class DocumentManagerImplTest {
                 signature = assertIs<EcSignature>(signature),
             )
         }
+    }
+
+    /** The store of an earlier release has one mdoc, whose policy is a RotatingBatch without a trigger. */
+    @Test
+    @OptIn(ExperimentalStdlibApi::class)
+    fun `should list a document whose policy was stored with a renamed class`() = runBlocking {
+        val oldStore = getResourceAsText("mdoc_store_multipaz_0_101.hex").hexToByteArray()
+        val storage = withRenamedPolicy(
+            store = EphemeralStorage.deserialize(ByteString(oldStore)),
+            policyName = CreateDocumentSettings.CredentialPolicy.RotatingBatch::class.java.name,
+        )
+
+        val oldDocument = assertIs<IssuedDocument>(managerWithKeysIn(storage).getDocuments().single())
+        val newDocument = createPidDocument(managerWithKeysIn(storage))
+
+        // Not used yet: it can be a OnceOnly or a RotatingBatch
+        assertEquals(CreateDocumentSettings.CredentialPolicy.OnceOnly(1), oldDocument.credentialPolicy)
+        assertEquals(1, oldDocument.credentialsCount())
+        assertEquals(
+            setOf(oldDocument.id, newDocument.id),
+            managerWithKeysIn(storage).getDocuments().map { it.id }.toSet(),
+        )
+    }
+
+    @Test
+    fun `should read a used document with a renamed policy as RotatingBatch`() = runBlocking {
+        val store = storeWithUsedDocument(CreateDocumentSettings.CredentialPolicy.RotatingBatch(2))
+        val storage = withRenamedPolicy(store, policyName = POLICY_TYPE_ROTATING_BATCH)
+
+        val document = assertIs<IssuedDocument>(managerWithKeysIn(storage).getDocuments().single())
+
+        assertEquals(CreateDocumentSettings.CredentialPolicy.RotatingBatch(2), document.credentialPolicy)
+        assertEquals(2, document.credentialsCount())
+    }
+
+    @Test
+    fun `should not change a stored OnceOnly policy when a credential has been used`() = runBlocking {
+        val storage = storeWithUsedDocument(CreateDocumentSettings.CredentialPolicy.OnceOnly(2))
+
+        val document = assertIs<IssuedDocument>(managerWithKeysIn(storage).getDocuments().single())
+
+        assertEquals(CreateDocumentSettings.CredentialPolicy.OnceOnly(2), document.credentialPolicy)
+        assertEquals(1, document.credentialsCount())
+    }
+
+    @Test
+    fun `should list a document with a renamed policy when its credentials cannot be loaded`() = runBlocking {
+        val store = storeWithUsedDocument(CreateDocumentSettings.CredentialPolicy.RotatingBatch(2))
+        val managerWithoutSecureArea = DocumentManagerImpl(
+            identifier = "document_manager",
+            storage = withRenamedPolicy(store, policyName = POLICY_TYPE_ROTATING_BATCH),
+            secureAreaRepository = SecureAreaRepository.Builder().build(),
+        )
+
+        // The failure is logged through android.util.Log, which is not available in unit tests
+        mockkStatic(Log::class) {
+            every { Log.w(any(), any(), any()) } returns 0
+            assertEquals(1, managerWithoutSecureArea.getDocuments().size)
+        }
+    }
+
+    /** A store with one mdoc that has the [policy] and one used credential. */
+    private suspend fun storeWithUsedDocument(policy: CreateDocumentSettings.CredentialPolicy): EphemeralStorage {
+        val storage = EphemeralStorage()
+        val manager = managerWithKeysIn(storage)
+        val unsignedDocument = manager.createDocument(
+            format = MsoMdocFormat(docType = PID_DOC_TYPE),
+            createSettings = CreateDocumentSettings(
+                secureAreaIdentifier = secureArea.identifier,
+                createKeySettings = SoftwareCreateKeySettings.Builder().build(),
+                credentialPolicy = policy,
+            ),
+        ).getOrThrow()
+        val issuerProvidedCredentials = issuerProvidedCredentials(
+            unsignedDocument = unsignedDocument,
+            msoDocType = PID_DOC_TYPE,
+            msoNameSpaces = pidNameSpaces("Roe"),
+            issuedNameSpaces = pidNameSpaces("Roe"),
+        )
+        val document = manager.storeIssuedDocument(unsignedDocument, issuerProvidedCredentials).getOrThrow()
+        document.getCredentials().first().increaseUsageCount()
+        return storage
+    }
+
+    /** The [store] with another name in place of [policyName], as after an update of a minified application. */
+    @OptIn(ExperimentalStdlibApi::class)
+    private suspend fun withRenamedPolicy(store: EphemeralStorage, policyName: String): EphemeralStorage {
+        val renamed = "x".repeat(policyName.length) // same length, so that the CBOR stays valid
+        val renamedStore = store.serialize().toByteArray().toHexString()
+            .replace(policyName.toByteArray().toHexString(), renamed.toByteArray().toHexString())
+        return EphemeralStorage.deserialize(ByteString(renamedStore.hexToByteArray()))
     }
 
     /**

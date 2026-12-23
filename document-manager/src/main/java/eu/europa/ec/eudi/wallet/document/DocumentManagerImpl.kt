@@ -26,6 +26,7 @@ import eu.europa.ec.eudi.wallet.document.format.SdJwtVcFormat
 import eu.europa.ec.eudi.wallet.document.internal.ApplicationMetadata
 import eu.europa.ec.eudi.wallet.document.internal.ApplicationMetadataImpl
 import eu.europa.ec.eudi.wallet.document.internal.applicationMetadata
+import eu.europa.ec.eudi.wallet.document.internal.detectRotatingBatch
 import eu.europa.ec.eudi.wallet.document.internal.documentManagerId
 import eu.europa.ec.eudi.wallet.document.internal.toDocument
 import eu.europa.ec.eudi.wallet.document.metadata.IssuerMetadata
@@ -100,7 +101,9 @@ class DocumentManagerImpl(
         return runBlocking {
             try {
                 documentStore.lookupDocument(documentId)
-                    ?.takeIf { doc -> doc.documentManagerId == identifier }?.toDocument()
+                    ?.takeIf { doc -> doc.documentManagerId == identifier }
+                    ?.also { doc -> doc.detectRotatingBatch() }
+                    ?.toDocument()
             } catch (e: Throwable) {
                 Logger.e(TAG, "Failed to lookup document with id $documentId", e)
                 null
