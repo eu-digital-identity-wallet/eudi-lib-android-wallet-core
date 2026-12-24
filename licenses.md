@@ -1,7 +1,7 @@
 
 # EUDI Wallet Libraries
 ## Dependency License Report
-_2026-12-04 13:20:48 EET_
+_2026-12-24 10:20:46 EET_
 ## Apache License, Version 2.0
 
 **1** **Group:** `com.nimbusds` **Name:** `nimbus-jose-jwt` **Version:** `10.9.1` 
@@ -46,7 +46,7 @@ _2026-12-04 13:20:48 EET_
 > - **POM Project URL**: [https://github.com/Kotlin/kotlinx-io](https://github.com/Kotlin/kotlinx-io)
 > - **POM License**: Apache License, Version 2.0 - [https://www.apache.org/licenses/LICENSE-2.0](https://www.apache.org/licenses/LICENSE-2.0)
 
-**11** **Group:** `org.multipaz` **Name:** `multipaz` **Version:** `0.101.0` 
+**11** **Group:** `org.multipaz` **Name:** `multipaz` **Version:** `0.103.0` 
 > - **POM Project URL**: [https://github.com/openwallet-foundation/multipaz](https://github.com/openwallet-foundation/multipaz)
 > - **POM License**: Apache License, Version 2.0 - [https://www.apache.org/licenses/LICENSE-2.0](https://www.apache.org/licenses/LICENSE-2.0)
 
