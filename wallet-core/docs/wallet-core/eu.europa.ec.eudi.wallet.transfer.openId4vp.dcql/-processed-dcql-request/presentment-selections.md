@@ -3,6 +3,6 @@
 # presentmentSelections
 
 [release]\
-open override val [presentmentSelections](presentment-selections.md): [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;CredentialSelection&gt;
+open override val [presentmentSelections](presentment-selections.md): [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;PresentmentSelection&gt;
 
-The options the user can choose from. For a query with `multiple = false` (the default), each candidate credential becomes its own option; for `multiple = true`, all candidates of the query are grouped into one option. Falls back to the default behaviour when no per-query flags were supplied.
+The choices the user can pick from. For a query with `multiple = false` (the default), each candidate credential becomes its own choice; for `multiple = true`, all candidates of the query are grouped into one choice. The flag of a match's query is `credentialQuery.multiple` of its PresentmentCredentialMatchSourceOpenID4VP.

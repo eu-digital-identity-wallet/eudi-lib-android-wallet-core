@@ -3,4 +3,4 @@
 # presentmentData
 
 [release]\
-val [presentmentData](presentment-data.md): CredentialQueryResult
+val [presentmentData](presentment-data.md): PresentmentData

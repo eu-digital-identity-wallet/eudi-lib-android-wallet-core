@@ -3,7 +3,7 @@
 # generateResponse
 
 [release]\
-open suspend override fun [generateResponse](generate-response.md)(selection: CredentialSelection, keyUnlockData: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), KeyUnlockData&gt; = emptyMap()): [ResponseResult](../../eu.europa.ec.eudi.iso18013.transfer.response/-response-result/index.md)
+open suspend override fun [generateResponse](generate-response.md)(selection: PresentmentSelection, keyUnlockData: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), KeyUnlockData&gt; = emptyMap()): [ResponseResult](../../eu.europa.ec.eudi.iso18013.transfer.response/-response-result/index.md)
 
 Generate the device response for the user-confirmed [selection](generate-response.md).
 
@@ -14,13 +14,15 @@ Behaviour:
 - 
    Otherwise, each match in [selection](generate-response.md) is processed:
 - - 
-      the source must be CredentialMatchSourceIso18013; other sources are skipped silently;
+      the source must be PresentmentCredentialMatchSourceIso18013; other sources are skipped silently;
    - 
       the `Credential` is resolved back to its IssuedDocument;
    - 
       per-credential unlock data is looked up in [keyUnlockData](generate-response.md) keyed by       `match.credential.identifier`;
    - 
-      if the verifier requested a ZK proof and a compatible system spec is available,       a ZK document is added — falling back to a regular response according to       zkResponsePolicy when proof generation fails.
+      if the verifier requested a ZK proof and a compatible system spec is available,       a ZK document is added — falling back to a regular response according to       zkResponsePolicy when proof generation fails;
+   - 
+      if the DocRequest sets `zkRequired`, only a ZKP response satisfies it: without a       compatible system spec, or when proof generation fails, the result is a       [ResponseResult.Failure](../../eu.europa.ec.eudi.iso18013.transfer.response/-response-result/-failure/index.md), whatever the zkResponsePolicy.
 
 #### Return
 
@@ -32,5 +34,5 @@ release
 
 | | |
 |---|---|
-| selection | the user-confirmed CredentialSelection; each match's `claims` map is expected to already reflect the user's disclosure choice. |
+| selection | the user-confirmed PresentmentSelection; each match's `claims` map is expected to already reflect the user's disclosure choice. |
 | keyUnlockData | per-credential unlock data, keyed by `match.credential.identifier`. Empty when no credential keys require unlocking. |

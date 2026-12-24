@@ -3,7 +3,7 @@
 # DefaultDCAPIRegistration
 
 [release]\
-class [DefaultDCAPIRegistration](index.md)(context: [Context](https://developer.android.com/reference/kotlin/android/content/Context.html), documentManager: DocumentManager, supportedProtocols: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[DCAPIProtocol](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-protocol/index.md)&gt;, logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) : [DCAPIRegistration](../-d-c-a-p-i-registration/index.md)
+class [DefaultDCAPIRegistration](index.md)(context: [Context](https://developer.android.com/reference/kotlin/android/content/Context.html), documentManager: DocumentManager, supportedProtocols: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[DCAPIProtocol](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-protocol/index.md)&gt;, registeredData: [DCAPIRegisteredData](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-registered-data/index.md), logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) : [DCAPIRegistration](../-d-c-a-p-i-registration/index.md)
 
 Default [DCAPIRegistration](../-d-c-a-p-i-registration/index.md) that registers the wallet's issued documents with the Digital Credential API (DCAPI), so they can be offered to verifiers.
 
@@ -13,7 +13,7 @@ It collects the issued documents from the DocumentManager and registers them wit
 
 | | |
 |---|---|
-| [DefaultDCAPIRegistration](-default-d-c-a-p-i-registration.md) | [release]<br>constructor(context: [Context](https://developer.android.com/reference/kotlin/android/content/Context.html), documentManager: DocumentManager, supportedProtocols: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[DCAPIProtocol](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-protocol/index.md)&gt;, logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) |
+| [DefaultDCAPIRegistration](-default-d-c-a-p-i-registration.md) | [release]<br>constructor(context: [Context](https://developer.android.com/reference/kotlin/android/content/Context.html), documentManager: DocumentManager, supportedProtocols: [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;[DCAPIProtocol](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-protocol/index.md)&gt;, registeredData: [DCAPIRegisteredData](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-registered-data/index.md), logger: [Logger](../../eu.europa.ec.eudi.wallet.logging/-logger/index.md)? = null, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) |
 
 ## Types
 

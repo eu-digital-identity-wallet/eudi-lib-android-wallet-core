@@ -3,7 +3,7 @@
 # generateResponse
 
 [release]\
-abstract suspend fun [generateResponse](generate-response.md)(selection: CredentialSelection, keyUnlockData: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), KeyUnlockData&gt; = emptyMap()): [ResponseResult](../../../-response-result/index.md)
+abstract suspend fun [generateResponse](generate-response.md)(selection: PresentmentSelection, keyUnlockData: [Map](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html)&lt;[String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), KeyUnlockData&gt; = emptyMap()): [ResponseResult](../../../-response-result/index.md)
 
 Generates the response for the user-confirmed selection.
 
@@ -17,5 +17,5 @@ release
 
 | | |
 |---|---|
-| selection | the user's CredentialSelection of credentials/claims to disclose. The selection's matches must originate from this [Success](index.md)'s presentmentData tree. |
+| selection | the user's PresentmentSelection of credentials/claims to disclose. The selection's matches must originate from this [Success](index.md)'s presentmentData. |
 | keyUnlockData | per-credential unlock data, keyed by the `Credential.identifier`. Empty by default. |

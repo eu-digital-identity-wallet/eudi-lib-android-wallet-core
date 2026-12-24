@@ -7,7 +7,7 @@ fun [resumeWithUri](resume-with-uri.md)(uri: [Uri](https://developer.android.com
 
 Resumes the authorization from the given [Uri](https://developer.android.com/reference/kotlin/android/net/Uri.html). This should be called when the app receives the authorization callback via deep link.
 
-This method extracts the authorization code and state from the callback URI and completes the suspended authorization coroutine with the result.
+This method extracts the authorization code, the state and, when present, the issuer identifier ('iss', RFC 9207) from the callback URI and completes the suspended authorization coroutine with the result.
 
 The suspended [authorize](authorize.md) coroutine will receive:
 
@@ -24,7 +24,7 @@ release
 
 | | |
 |---|---|
-| uri | The callback URI containing the authorization code and state parameters |
+| uri | The callback URI containing the authorization code, state and optional issuer parameters |
 
 #### See also
 

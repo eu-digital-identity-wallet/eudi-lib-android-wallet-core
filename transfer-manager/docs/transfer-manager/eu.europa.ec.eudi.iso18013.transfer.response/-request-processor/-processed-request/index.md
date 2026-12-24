@@ -18,7 +18,7 @@ Represents the result of a processed request.
 | Name | Summary |
 |---|---|
 | [Failure](-failure/index.md) | [release]<br>data class [Failure](-failure/index.md)(val error: [Throwable](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html)) : [RequestProcessor.ProcessedRequest](index.md)<br>The request processing failed. |
-| [Success](-success/index.md) | [release]<br>abstract class [Success](-success/index.md)(val presentmentData: CredentialQueryResult, val requester: Requester, val trustMetadata: TrustMetadata?, val wrpRegistration: [WrpRegistrationInfo](../../-wrp-registration-info/index.md)? = null) : [RequestProcessor.ProcessedRequest](index.md)<br>The request processing was successful. |
+| [Success](-success/index.md) | [release]<br>abstract class [Success](-success/index.md)(val presentmentData: PresentmentData, val requester: Requester, val trustMetadata: TrustMetadata?, val wrpRegistration: [WrpRegistrationInfo](../../-wrp-registration-info/index.md)? = null) : [RequestProcessor.ProcessedRequest](index.md)<br>The request processing was successful. |
 
 ## Functions
 

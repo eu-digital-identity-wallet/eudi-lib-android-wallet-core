@@ -14,11 +14,13 @@ This is a suspending function that should:
 2. 
    Wait for the user to complete authorization
 3. 
-   Return the authorization code and server state
+   Return the authorization code, the server state and the `iss` parameter of the     authorization response, if it has one
+
+The `iss` parameter ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) must be passed on in [AuthorizationResponse.issuer](../-authorization-response/issuer.md). By default ([OpenId4VciManager.Config.authResponseIssChecking](../-open-id4-vci-manager/-config/auth-response-iss-checking.md)), an authorization server that advertises `authorization_response_iss_parameter_supported` is only trusted when its response carries a matching `iss`, so a handler that drops it makes issuance from such a server fail.
 
 #### Return
 
-Result containing the [AuthorizationResponse](../-authorization-response/index.md) with authorization code and server state,          or a failure if authorization fails or is cancelled
+Result containing the [AuthorizationResponse](../-authorization-response/index.md) with authorization code, server state          and issuer, or a failure if authorization fails or is cancelled
 
 #### Parameters
 

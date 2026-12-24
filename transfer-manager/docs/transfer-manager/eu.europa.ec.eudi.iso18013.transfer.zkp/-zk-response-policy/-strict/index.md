@@ -5,4 +5,4 @@
 [release]\
 data object [Strict](index.md) : [ZkResponsePolicy](../index.md)
 
-Abort disclosure for the document if ZK proof generation fails (default). Prevents unintended full document disclosure.
+Fail response generation if ZK proof generation fails (default). No response is generated, so no document is disclosed.
