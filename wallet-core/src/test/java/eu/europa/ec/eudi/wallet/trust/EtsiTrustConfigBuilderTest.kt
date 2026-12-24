@@ -15,15 +15,19 @@
  */
 package eu.europa.ec.eudi.wallet.trust
 
+import eu.europa.ec.eudi.etsi119602.consultation.ParseJwt
 import eu.europa.ec.eudi.etsi119602.consultation.VerifyJwtSignature
+import eu.europa.ec.eudi.etsi119602.datamodel.ListOfTrustedEntitiesClaims
 import eu.europa.ec.eudi.etsi119602.datamodel.Uri
 import eu.europa.ec.eudi.etsi1196x2.consultation.AttestationClassifications
 import eu.europa.ec.eudi.etsi1196x2.consultation.SupportedLists
 import io.mockk.mockk
+import kotlinx.serialization.json.JsonObject
 import java.security.cert.X509Certificate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class EtsiTrustConfigBuilderTest {
 
@@ -50,6 +54,25 @@ class EtsiTrustConfigBuilderTest {
         val config = builder().apply { jwtSignatureVerifier(verifier) }.build()
 
         assertEquals(verifier, config.customJwtSignatureVerifier)
+    }
+
+    @Test
+    fun `build passes a custom LoTE JWT parser to the config`() {
+        val parser = ParseJwt<JsonObject, ListOfTrustedEntitiesClaims> { ParseJwt.Outcome.ParseFailed(null) }
+
+        val config = builder().apply {
+            loteSignerTrustAnchors(mockk<X509Certificate>())
+            loteJwtParser(parser)
+        }.build()
+
+        assertEquals(parser, config.customLoteJwtParser)
+    }
+
+    @Test
+    fun `build leaves the LoTE JWT parser unset by default`() {
+        val config = builder().apply { loteSignerTrustAnchors(mockk<X509Certificate>()) }.build()
+
+        assertNull(config.customLoteJwtParser)
     }
 
     private fun builder() = EtsiTrustConfigBuilder().apply {
