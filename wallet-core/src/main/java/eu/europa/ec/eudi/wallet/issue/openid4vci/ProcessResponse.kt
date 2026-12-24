@@ -149,12 +149,8 @@ internal class ProcessResponse(
 
             is SubmissionOutcome.Failed -> {
                 documentManager.deleteDocumentById(unsignedDocument.id)
-                listener(
-                    failure(
-                        outcome.error.cause ?: IllegalStateException("CredentialIssuanceError"),
-                        unsignedDocument
-                    )
-                )
+                // The error itself says why the issuer refused, e.g. credential_request_denied
+                listener(failure(outcome.error, unsignedDocument))
             }
 
             is SubmissionOutcome.Deferred -> runCatching {
