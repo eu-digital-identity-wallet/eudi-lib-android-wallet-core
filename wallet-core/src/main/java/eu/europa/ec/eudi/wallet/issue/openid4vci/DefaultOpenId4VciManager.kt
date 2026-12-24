@@ -479,6 +479,7 @@ internal class DefaultOpenId4VciManager(
                     existingClientAttestationKey = issuanceMetadata.clientAttestationPopKeyId?.let { alias ->
                         issuanceMetadata.authorizationServerId?.let { StoredClientAttestationKey(alias, it) }
                     },
+                    authorizationServerId = issuanceMetadata.authorizationServerId,
                 )
 
                 val offer = Offer(issuer.credentialOffer, issuerRegistration)

@@ -26,6 +26,7 @@ import eu.europa.ec.eudi.openid4vci.CredentialIssuerMetadataResolver
 import eu.europa.ec.eudi.openid4vci.CredentialOffer
 import eu.europa.ec.eudi.openid4vci.CredentialOfferRequestError
 import eu.europa.ec.eudi.openid4vci.CredentialOfferRequestException
+import eu.europa.ec.eudi.openid4vci.CredentialOfferRequestValidationError
 import eu.europa.ec.eudi.openid4vci.Issuer
 import eu.europa.ec.eudi.openid4vci.IssuerMetadataPolicy
 import eu.europa.ec.eudi.openid4vci.OpenId4VCIConfig
@@ -124,6 +125,7 @@ internal class IssuerCreator(
      * @param credentialConfigurationIdentifiers The list of [CredentialConfigurationIdentifier]s.
      * @param existingDpopKeyAlias Optional alias of an existing DPoP key to reuse (for re-issuance).
      * @param existingClientAttestationKey Optional client attestation key stored with the document (for re-issuance).
+     * @param authorizationServerId Optional authorization server that issued the stored tokens (for re-issuance).
      * @return The [Issuer] and the registration outcome.
      */
     suspend fun createIssuer(
@@ -131,11 +133,13 @@ internal class IssuerCreator(
         credentialConfigurationIdentifiers: List<CredentialConfigurationIdentifier>,
         existingDpopKeyAlias: String? = null,
         existingClientAttestationKey: StoredClientAttestationKey? = null,
+        authorizationServerId: String? = null,
     ): IssuerCreation = doCreateIssuer(
         CredentialIssuerId(issuerUrl).getOrThrow(),
         credentialConfigurationIdentifiers,
         existingDpopKeyAlias,
         existingClientAttestationKey,
+        authorizationServer = authorizationServerId?.let { HttpsUrl(it).getOrThrow() },
     )
 
     /**
@@ -201,6 +205,8 @@ internal class IssuerCreator(
      * @param credentialConfigurationIdentifiers the credential configurations to request
      * @param existingDpopKeyAlias alias of an existing DPoP key to reuse (for re-issuance)
      * @param existingClientAttestationKey client attestation key to reuse (for re-issuance)
+     * @param authorizationServer the issuer's authorization server to use; the first one it lists
+     * if null. A re-issuance must use the one that issued the tokens it refreshes.
      * @return the [Issuer] and the registration outcome evaluated by [Issuer.make]
      */
     private suspend fun doCreateIssuer(
@@ -208,6 +214,7 @@ internal class IssuerCreator(
         credentialConfigurationIdentifiers: List<CredentialConfigurationIdentifier>,
         existingDpopKeyAlias: String? = null,
         existingClientAttestationKey: StoredClientAttestationKey? = null,
+        authorizationServer: HttpsUrl? = null,
     ): IssuerCreation {
         val httpClient = ktorHttpClientFactory()
         return try {
@@ -217,12 +224,24 @@ internal class IssuerCreator(
                 existingDpopKeyAlias = existingDpopKeyAlias,
                 onRegistrationEvaluated = { evaluatedRegistration = it },
             )
-            val credentialOffer = CredentialOffer.walletInitiated(
+            suspend fun resolveOffer(server: HttpsUrl?) = CredentialOffer.walletInitiated(
                 httpClient = httpClient,
                 config = resolutionConfig,
                 credentialIssuerId = credentialIssuerId,
                 credentialConfigurationIdentifiers = credentialConfigurationIdentifiers,
-            ).getOrElse { throw it.metadataResolutionReasonOrSelf() }
+                authorizationServer = server,
+            )
+            val credentialOffer = resolveOffer(authorizationServer)
+                .recoverCatching {
+                    // The issuer no longer lists that authorization server: its first one rejects
+                    // the refresh as before, which the caller recognises.
+                    val unlisted = (it as? CredentialOfferRequestException)?.error is
+                        CredentialOfferRequestValidationError.InvalidGrants
+                    if (authorizationServer == null || !unlisted) throw it
+                    logger?.i(TAG, "Authorization server $authorizationServer is not listed by $credentialIssuerId")
+                    resolveOffer(null).getOrThrow()
+                }
+                .getOrElse { throw it.metadataResolutionReasonOrSelf() }
             var clientAttestationPopKeyId: String? = null
             val auth = credentialOffer.authorizationServerMetadata
                 .toClientAuthentication(existingClientAttestationKey) { clientAttestationPopKeyId = it }

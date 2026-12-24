@@ -215,6 +215,57 @@ class IssuerCreatorTest {
     }
 
     @Test
+    fun `a re-issuance uses the authorization server that issued its tokens, not the first one listed`() = runTest {
+        val creator = issuerCreator(secondAuthorizationServer = SECOND_AUTHORIZATION_SERVER)
+
+        val creation = creator.createIssuer(
+            CREDENTIAL_ISSUER,
+            listOf(CredentialConfigurationIdentifier(MDL_CONFIGURATION_ID)),
+            authorizationServerId = SECOND_AUTHORIZATION_SERVER,
+        )
+
+        assertEquals(
+            SECOND_AUTHORIZATION_SERVER,
+            creation.issuer.credentialOffer.authorizationServerMetadata.issuer.value,
+        )
+    }
+
+    @Test
+    fun `without a stored authorization server the first one listed is used`() = runTest {
+        val creator = issuerCreator(secondAuthorizationServer = SECOND_AUTHORIZATION_SERVER)
+
+        val creation = creator.createIssuer(CREDENTIAL_ISSUER, listOf(CredentialConfigurationIdentifier(MDL_CONFIGURATION_ID)))
+
+        assertEquals(AUTHORIZATION_SERVER, creation.issuer.credentialOffer.authorizationServerMetadata.issuer.value)
+    }
+
+    @Test
+    fun `a re-issuance uses the issuer as its own authorization server even when it is not listed first`() = runTest {
+        val creator = issuerCreator(secondAuthorizationServer = CREDENTIAL_ISSUER)
+
+        val creation = creator.createIssuer(
+            CREDENTIAL_ISSUER,
+            listOf(CredentialConfigurationIdentifier(MDL_CONFIGURATION_ID)),
+            authorizationServerId = CREDENTIAL_ISSUER,
+        )
+
+        assertEquals(CREDENTIAL_ISSUER, creation.issuer.credentialOffer.authorizationServerMetadata.issuer.value)
+    }
+
+    @Test
+    fun `an authorization server the issuer no longer lists falls back to the first one listed`() = runTest {
+        val creator = issuerCreator()
+
+        val creation = creator.createIssuer(
+            CREDENTIAL_ISSUER,
+            listOf(CredentialConfigurationIdentifier(MDL_CONFIGURATION_ID)),
+            authorizationServerId = SECOND_AUTHORIZATION_SERVER,
+        )
+
+        assertEquals(AUTHORIZATION_SERVER, creation.issuer.credentialOffer.authorizationServerMetadata.issuer.value)
+    }
+
+    @Test
     fun `the http client is closed when the client authentication cannot be built`() = runTest {
         val creator = issuerCreator(
             clientAuthenticationType = OpenId4VciManager.ClientAuthenticationType.AttestationBased("client"),
@@ -322,14 +373,35 @@ class IssuerCreatorTest {
         walletAttestationKeyManager: WalletKeyManager = mockk(),
         authorizationServerMetadata: String = authorizationServerMetadata(advertisesClientAttestation = true),
         issuerMetadataAvailable: Boolean = true,
+        secondAuthorizationServer: String? = null,
     ): IssuerCreator {
+        val issuerMetadata = secondAuthorizationServer?.let {
+            ISSUER_METADATA.replace(
+                "\"authorization_servers\": [\"$AUTHORIZATION_SERVER\"]",
+                "\"authorization_servers\": [\"$AUTHORIZATION_SERVER\", \"$it\"]",
+            )
+        } ?: ISSUER_METADATA
         val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
         val engine = MockEngine { request ->
             val path = request.url.encodedPath
             requestedPaths += path
             when {
                 path.startsWith(ISSUER_WELL_KNOWN_PATH) && issuerMetadataAvailable ->
-                    respond(ISSUER_METADATA, HttpStatusCode.OK, jsonHeaders)
+                    respond(issuerMetadata, HttpStatusCode.OK, jsonHeaders)
+
+                path.startsWith(AUTHORIZATION_SERVER_WELL_KNOWN_PATH) && path.endsWith("/second") ->
+                    respond(
+                        authorizationServerMetadata.replace(AUTHORIZATION_SERVER, SECOND_AUTHORIZATION_SERVER),
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+
+                path == AUTHORIZATION_SERVER_WELL_KNOWN_PATH ->
+                    respond(
+                        authorizationServerMetadata.replace(AUTHORIZATION_SERVER, CREDENTIAL_ISSUER),
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
 
                 path.startsWith(AUTHORIZATION_SERVER_WELL_KNOWN_PATH) ->
                     respond(authorizationServerMetadata, HttpStatusCode.OK, jsonHeaders)
@@ -359,6 +431,7 @@ class IssuerCreatorTest {
     private companion object {
         const val CREDENTIAL_ISSUER = "https://issuer.example.com"
         const val AUTHORIZATION_SERVER = "https://auth.example.com/realms/test"
+        const val SECOND_AUTHORIZATION_SERVER = "https://auth.example.com/realms/second"
         const val ISSUER_WELL_KNOWN_PATH = "/.well-known/openid-credential-issuer"
         const val AUTHORIZATION_SERVER_WELL_KNOWN_PATH = "/.well-known/oauth-authorization-server"
         const val MDL_CONFIGURATION_ID = "org.iso.18013.5.1.mDL"
