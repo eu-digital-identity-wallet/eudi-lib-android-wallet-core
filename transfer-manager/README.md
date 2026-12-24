@@ -59,7 +59,7 @@ file.
 
 ```groovy
 dependencies {
-    implementation "eu.europa.ec.eudi:eudi-lib-android-iso18013-data-transfer:2.0.1-SNAPSHOT"
+    implementation "eu.europa.ec.eudi:eudi-lib-android-iso18013-data-transfer:2.1.0-SNAPSHOT"
 }
 ```
 
