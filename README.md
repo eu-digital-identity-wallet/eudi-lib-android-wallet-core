@@ -256,7 +256,6 @@ val config = EudiWalletConfig()
     .configureIssuerRegistrationTrust(listOf(registrationCertificateProviderCa))
     // configure the OpenId4Vci service
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         withParUsage(OpenId4VciManager.Config.ParUsage.Companion.IF_SUPPORTED)
@@ -1431,7 +1430,6 @@ using `configureEtsiTrust` to centralize the shared LoTE infrastructure:
 ```kotlin
 val config = EudiWalletConfig {
     configureOpenId4Vci {
-        withIssuerUrl("https://issuer.example.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
     }
@@ -1503,7 +1501,6 @@ val openId4VciManager = wallet.createOpenId4VciManager()
 
 // Or provide a specific configuration for this instance
 val customConfig = OpenId4VciManager.Config.Builder()
-    .withIssuerUrl("https://custom-issuer.com")
     .withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
     .withAuthFlowRedirectionURI("eudi-openid4ci://custom-authorize")
     .withIssuanceProofProfile(OpenId4VciManager.IssuanceProofProfile.Standard)
@@ -1733,6 +1730,7 @@ val openId4VciManager = wallet.createOpenId4VciManager()
 
 // Issue by document type
 openId4VciManager.issueDocumentByFormat(
+    issuerUrl = "https://issuer.example.com",
     format = MsoMdocFormat(docType = "eu.europa.ec.eudi.pid.1"),
     txCode = "123456", // For pre-authorized flow
     onIssueEvent = onIssueEvent
@@ -1764,6 +1762,7 @@ val openId4VciManager = wallet.createOpenId4VciManager()
 
 val executor = Executors.newSingleThreadExecutor()
 openId4VciManager.issueDocumentByDocType(
+    issuerUrl = "https://issuer.example.com",
     docType = "eu.europa.ec.eudi.pid.1",
     executor = executor
 ) { event ->
@@ -1905,7 +1904,6 @@ val customAuthHandler = CustomAuthorizationHandler()
 // Configure during wallet initialization
 EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.example.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.None("client-id"))
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         withAuthorizationHandler(customAuthHandler)
@@ -1913,7 +1911,6 @@ EudiWalletConfig()
 
 // Or provide it when creating a specific OpenId4VciManager instance
 val customConfig = OpenId4VciManager.Config.Builder()
-    .withIssuerUrl("https://issuer.example.com")
     .withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.None("client-id"))
     .withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
     .withAuthorizationHandler(customAuthHandler)
@@ -2103,7 +2100,6 @@ defaults:
 ```kotlin
 val config = EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         // DPoP is enabled by default with DPopConfig.Default
@@ -2129,7 +2125,6 @@ If you need to disable DPoP (not recommended for production):
 ```kotlin
 val config = EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         withDPopConfig(DPopConfig.Disabled)
@@ -2151,7 +2146,6 @@ For advanced use cases, you can fully customize how DPoP keys are created and us
 ```kotlin
 val walletConfig = EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.example.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
 
         // Custom DPoP configuration
@@ -2238,7 +2232,6 @@ attestation contains a `c_nonce` when the Credential Issuer has a Nonce Endpoint
 // ETSI profile (default — no configuration needed)
 val config = EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         // Etsi is the default — explicit call not required
@@ -2248,7 +2241,6 @@ val config = EudiWalletConfig()
 // Standard OpenID4VCI profile
 val standardConfig = EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.None("client-id"))
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         withIssuanceProofProfile(OpenId4VciManager.IssuanceProofProfile.Standard)
@@ -2276,7 +2268,6 @@ val customProfile = IssuanceProofProfile.Custom(
 
 val config = EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.None("client-id"))
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         withIssuanceProofProfile(customProfile)
@@ -2350,7 +2341,6 @@ Declare the reuse policy types your wallet supports:
 ```kotlin
 val config = EudiWalletConfig()
     .configureOpenId4Vci {
-        withIssuerUrl("https://issuer.com")
         withClientAuthenticationType(OpenId4VciManager.ClientAuthenticationType.AttestationBased)
         withAuthFlowRedirectionURI("eudi-openid4ci://authorize")
         withSupportedCredentialReusePolicies(
@@ -2420,7 +2410,7 @@ The `ResolvedReusePolicy` object (available on `MandatoryReusePolicy`) contains:
   options, they are silently skipped and the `OptionalReusePolicy` event is emitted instead, giving the
   wallet full control. Support is planned for a future release.
 
-##### Breaking changes
+##### Breaking changes in 0.29.0
 
 - **`CredentialPolicy.OneTimeUse` and `CredentialPolicy.RotateUse` have been removed.** Use
   `CredentialPolicy.OnceOnly()` and `CredentialPolicy.RotatingBatch()` respectively.
