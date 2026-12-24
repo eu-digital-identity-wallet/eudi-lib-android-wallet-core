@@ -3,6 +3,6 @@
 # withPresentmentData
 
 [release]\
-fun [withPresentmentData](with-presentment-data.md)(presentmentData: CredentialQueryResult): [ProcessedDcqlRequest](index.md)
+fun [withPresentmentData](with-presentment-data.md)(presentmentData: PresentmentData): [ProcessedDcqlRequest](index.md)
 
-Returns a copy of this request with its presentment tree replaced by [presentmentData](with-presentment-data.md), preserving the resolved request, document manager, requester, trust metadata, nonce, per-query `multiple` flags (so the `multiple`-aware [presentmentSelections](presentment-selections.md) logic is kept) and the resolved relying party registration. Useful for narrowing the offered credentials to a previously made selection.
+Returns a copy of this request with its presentment data replaced by [presentmentData](with-presentment-data.md), preserving the resolved request, document manager, requester, trust metadata, nonce and the resolved relying party registration. Useful for narrowing the offered credentials to a previously made selection.

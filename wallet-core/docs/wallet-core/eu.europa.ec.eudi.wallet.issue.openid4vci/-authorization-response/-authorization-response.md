@@ -3,4 +3,7 @@
 # AuthorizationResponse
 
 [release]\
-constructor(authorizationCode: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), serverState: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html))
+
+@[JvmOverloads](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.jvm/-jvm-overloads/index.html)
+
+constructor(authorizationCode: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), serverState: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), dpopNonce: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)? = null, issuer: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html)? = null)

@@ -3,6 +3,6 @@
 # presentmentSelections
 
 [release]\
-open override val [presentmentSelections](presentment-selections.md): [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;CredentialSelection&gt;
+open override val [presentmentSelections](presentment-selections.md): [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;PresentmentSelection&gt;
 
-One option containing every credential the wallet has for the request. The consent UI shows them on a single screen; the user can select which credentials to share before [generateResponse](generate-response.md) is called.
+One choice containing every credential the wallet has for the request. The consent UI shows them on a single screen; the user can select which credentials to share before [generateResponse](generate-response.md) is called.

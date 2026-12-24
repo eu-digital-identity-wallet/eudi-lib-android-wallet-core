@@ -3,4 +3,4 @@
 # Success
 
 [release]\
-constructor(presentmentData: CredentialQueryResult, requester: Requester, trustMetadata: TrustMetadata?, wrpRegistration: [WrpRegistrationInfo](../../../-wrp-registration-info/index.md)? = null)
+constructor(presentmentData: PresentmentData, requester: Requester, trustMetadata: TrustMetadata?, wrpRegistration: [WrpRegistrationInfo](../../../-wrp-registration-info/index.md)? = null)
