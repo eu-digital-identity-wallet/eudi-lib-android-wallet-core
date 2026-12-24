@@ -6,7 +6,7 @@ fun interface [AuthorizationHandler](index.md)
 
 Handler for authorization requests during the OpenID4VCI flow.
 
-Implementations of this interface are responsible for presenting the authorization URL to the user and obtaining the authorization response (code and state).
+Implementations of this interface are responsible for presenting the authorization URL to the user and obtaining the authorization response (code, state and, when present, `iss`).
 
 The default implementation [BrowserAuthorizationHandler](../-browser-authorization-handler/index.md) opens a browser for user authorization. Custom implementations can provide alternative authorization flows (e.g., in-app WebView, custom UI, embedded browsers).
 

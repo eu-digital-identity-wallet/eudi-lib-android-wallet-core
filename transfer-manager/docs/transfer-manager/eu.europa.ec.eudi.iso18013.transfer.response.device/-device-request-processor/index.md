@@ -7,7 +7,7 @@ class [DeviceRequestProcessor](index.md)(documentManager: DocumentManager, reade
 
 Implementation of [RequestProcessor](../../eu.europa.ec.eudi.iso18013.transfer.response/-request-processor/index.md) for [DeviceRequest](../-device-request/index.md) (ISO 18013-5).
 
-Builds a CredentialQueryResult tree directly from the matched documents, one CredentialPresentmentSet per parsed DocRequest. Each set has a single option / single member containing all candidate credentials that have **at least one** of the verifier's requested data elements (soft matching). Missing elements are simply omitted from the resulting CredentialPresentmentSetOptionMemberMatch.claims map; the disclosure phase will produce an IssuerSigned only for the elements that were actually matched and confirmed by the user, in line with ISO 18013-5 partial-response semantics.
+Builds a PresentmentData directly from the matched documents, one PresentmentUseCase per parsed DocRequest. Each use case has one solution per candidate credential that has **at least one** of the verifier's requested data elements (soft matching). Missing elements are simply omitted from the resulting PresentmentCredentialMatch.claims map; the disclosure phase will produce an IssuerSigned only for the elements that were actually matched and confirmed by the user, in line with ISO 18013-5 partial-response semantics. For an mDL, a requested `age_over_NN` element is matched with the age attestation that ISO/IEC 18013-5 §7.2.5 selects, which can have another `NN`. When a DocRequest sets `zkRequired`, a credential is offered only when a ZK system in zkSystemRepository matches its claims.
 
 ## Constructors
 

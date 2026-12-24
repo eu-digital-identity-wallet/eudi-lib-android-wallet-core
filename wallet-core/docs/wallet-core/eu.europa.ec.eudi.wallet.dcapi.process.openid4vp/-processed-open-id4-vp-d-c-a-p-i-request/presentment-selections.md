@@ -3,4 +3,6 @@
 # presentmentSelections
 
 [release]\
-open override val [presentmentSelections](presentment-selections.md): [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;CredentialSelection&gt;
+open override val [presentmentSelections](presentment-selections.md): [List](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html)&lt;PresentmentSelection&gt;
+
+The choices the user can pick from, each with at least one credential. The choices with the most documents that the user selected in the credential picker come first.

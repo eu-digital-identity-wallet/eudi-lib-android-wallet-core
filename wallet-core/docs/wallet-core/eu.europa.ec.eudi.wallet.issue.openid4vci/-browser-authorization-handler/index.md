@@ -14,7 +14,7 @@ This handler:
 2. 
    Waits for the app to receive the authorization callback via deep link
 3. 
-   Extracts the authorization code and state from the callback URI
+   Extracts the authorization code, state and issuer identifier from the callback URI
 
 ## Constructors
 

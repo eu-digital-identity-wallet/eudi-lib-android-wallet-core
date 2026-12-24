@@ -10,4 +10,4 @@ constructor(clientAuthenticationType: [OpenId4VciManager.ClientAuthenticationTyp
             credentialResponseEncryptionPolicy = CredentialResponseEncryptionPolicy.REQUIRED,
             ecConfig = EcConfig(ecKeyCurve = Curve.P_256),
             rsaConfig = RsaConfig(rcaKeySize = 2048),
-        ), supportedCredentialReusePolicies: CredentialReusePolicies? = null, issuanceProofProfile: [OpenId4VciManager.IssuanceProofProfile](../-issuance-proof-profile/index.md) = IssuanceProofProfile.Etsi)
+        ), supportedCredentialReusePolicies: CredentialReusePolicies? = null, issuanceProofProfile: [OpenId4VciManager.IssuanceProofProfile](../-issuance-proof-profile/index.md) = IssuanceProofProfile.Etsi, authResponseIssChecking: AuthorizationResponseIssChecking = AuthorizationResponseIssChecking.IfSupported)

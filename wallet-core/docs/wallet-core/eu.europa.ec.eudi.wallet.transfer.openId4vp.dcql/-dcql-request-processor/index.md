@@ -14,7 +14,7 @@ For each CredentialQuery the processor:
 - 
    resolves the claims to disclose per the query's `claims` and `claim_sets` rules     (DCQL §6.4.1 first-match semantics over `claim_sets`);
 - 
-   hands the resulting matches to CredentialSetsMatcher which applies     `credential_sets` rules and produces the CredentialQueryResult tree consumed     by [ProcessedDcqlRequest](../-processed-dcql-request/index.md) for the presentation step.
+   hands the resulting matches to CredentialSetsMatcher which applies     `credential_sets` rules and produces the PresentmentData consumed     by [ProcessedDcqlRequest](../-processed-dcql-request/index.md) for the presentation step.
 
 ## Constructors
 

@@ -6,7 +6,7 @@ class [IsoMdocDCAPIRequestProcessor](index.md)(documentManager: DocumentManager,
 
 Processes ISO mdoc requests for the Digital Credential API (DCAPI), following the `org-iso-mdoc` protocol of ISO/IEC TS 18013-7:2025 Annex C.
 
-It delegates to the ISO 18013-5 DeviceRequestProcessor and narrows the result to the document(s) the OS credential picker selected, so the wallet only discloses what the user chose.
+It delegates to the ISO 18013-5 DeviceRequestProcessor and narrows the result to the document(s) the OS credential picker selected, so the wallet only discloses what the user chose. When the selected documents match no requested document, the result is a RequestProcessor.ProcessedRequest.Failure with a [SelectedDocumentMismatchException](../../eu.europa.ec.eudi.wallet.dcapi/-selected-document-mismatch-exception/index.md) when other documents match, otherwise with a [DCAPIException](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-exception/index.md).
 
 #### Parameters
 

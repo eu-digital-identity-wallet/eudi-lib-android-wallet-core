@@ -8,6 +8,8 @@ Processes OpenID4VP requests for the Digital Credential API (DCAPI), for the `op
 
 It resolves the request through the OpenID4VP library's Digital Credential API channel and reuses [DcqlRequestProcessor](../../eu.europa.ec.eudi.wallet.transfer.openId4vp.dcql/-dcql-request-processor/index.md) for credential matching, since the resolved request carries a DCQL query.
 
+When the user selected documents in the credential picker, only those are offered. When they do not satisfy the request, the result is a RequestProcessor.ProcessedRequest.Failure with a [SelectedDocumentMismatchException](../../eu.europa.ec.eudi.wallet.dcapi/-selected-document-mismatch-exception/index.md) when other documents satisfy it, otherwise with a [DCAPIException](../../eu.europa.ec.eudi.wallet.dcapi/-d-c-a-p-i-exception/index.md).
+
 #### Parameters
 
 release

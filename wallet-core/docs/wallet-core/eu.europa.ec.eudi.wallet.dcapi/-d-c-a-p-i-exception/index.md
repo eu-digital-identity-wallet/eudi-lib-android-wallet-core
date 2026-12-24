@@ -2,8 +2,13 @@
 
 # DCAPIException
 
-[release]\
-class [DCAPIException](index.md)(message: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), cause: [Throwable](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html)? = null) : [Exception](https://developer.android.com/reference/kotlin/java/lang/Exception.html)
+open class [DCAPIException](index.md)(message: [String](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html), cause: [Throwable](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html)? = null) : [Exception](https://developer.android.com/reference/kotlin/java/lang/Exception.html)
+
+#### Inheritors
+
+| |
+|---|
+| [SelectedDocumentMismatchException](../-selected-document-mismatch-exception/index.md) |
 
 ## Constructors
 
